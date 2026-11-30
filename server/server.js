@@ -1002,7 +1002,7 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
           : '';
 
         const alertMessage = `⚠️ *PERINGATAN PROAKTIF NEXA SIAGART*\n` +
-          `Status: *${currentLevel}* (${advisory.processed_by || 'Sensor Hidrologi'})\n\n` +
+          `Status: *${currentLevel}* — Sistem Peringatan Dini NEXA SiagaRT\n\n` +
           `📢 *${advisory.headline}*\n\n` +
           `${advisory.ai_summary}\n` +
           `${priorityText}\n` +

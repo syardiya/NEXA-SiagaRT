@@ -118,16 +118,21 @@ export default function NgoDashboard({
     setVulnerableDetails('');
   };
 
-  const activePreventTasks = tasks.filter(t => t.status === 'In_Progress');
-  const registeredVolunteersCount =
-    stats.registered_volunteers_count ??
-    users.filter(u => u.role === 'NGO' || u.role === 'Resident').length;
-  const registeredNgoUnitsCount =
-    stats.registered_ngo_units_count ??
-    users.filter(u => u.role === 'NGO').length;
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const safeUsers = Array.isArray(users) ? users : [];
+  const safeReports = Array.isArray(reports) ? reports : [];
+  const safeEvacuations = Array.isArray(evacuations) ? evacuations : [];
 
-  const filteredCitizenReports = reports
-    .filter(r => reportFilter === 'FLOOD_ONLY' ? r.hazard_type === 'Flood' : true)
+  const activePreventTasks = safeTasks.filter(t => t && t.status === 'In_Progress');
+  const registeredVolunteersCount =
+    stats?.registered_volunteers_count ??
+    safeUsers.filter(u => u && (u.role === 'NGO' || u.role === 'Resident')).length;
+  const registeredNgoUnitsCount =
+    stats?.registered_ngo_units_count ??
+    safeUsers.filter(u => u && u.role === 'NGO').length;
+
+  const filteredCitizenReports = safeReports
+    .filter(r => r && (reportFilter === 'FLOOD_ONLY' ? r.hazard_type === 'Flood' : true))
     .sort((a, b) => {
       if (a.hazard_type === 'Flood' && b.hazard_type !== 'Flood') return -1;
       if (a.hazard_type !== 'Flood' && b.hazard_type === 'Flood') return 1;
@@ -541,7 +546,7 @@ export default function NgoDashboard({
           </div>
 
           <div className="space-y-4">
-            {evacuations.map(evac => {
+            {safeEvacuations.map(evac => {
               const isDispatched = evac.status === 'Dispatched';
               const isCritical = evac.priority_score >= 75 || evac.priority_level === 'Critical';
               const isDepthKnown = evac.water_depth_cm !== null && evac.water_depth_cm !== undefined && evac.water_depth_cm !== '';

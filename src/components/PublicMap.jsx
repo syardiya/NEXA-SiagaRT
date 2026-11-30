@@ -413,7 +413,7 @@ function CctvViewer({ camera, patrolInfo, onInsightUpdated }) {
           </p>
 
           <div className="text-[10px] text-slate-500 flex items-center justify-between">
-            <span>Model: {validInsight.model_used}</span>
+            <span>Model: NEXA Vision AI</span>
             <span>{new Date(validInsight.analyzed_at).toLocaleTimeString('id-ID')} WIB</span>
           </div>
         </div>

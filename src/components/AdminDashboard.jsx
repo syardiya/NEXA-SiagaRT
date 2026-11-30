@@ -59,7 +59,7 @@ export default function AdminDashboard({
     if (isAdminAuthenticated) {
       fetchAiStats();
     }
-  }, [isAdminAuthenticated, reports.length]);
+  }, [isAdminAuthenticated, Array.isArray(reports) ? reports.length : 0]);
 
   const handleAdminLogin = async (e) => {
     e.preventDefault();
@@ -372,9 +372,14 @@ export default function AdminDashboard({
     );
   }
 
+  const safeAreas = Array.isArray(areas) ? areas : [];
+  const safeReports = Array.isArray(reports) ? reports : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const safeEvacuations = Array.isArray(evacuations) ? evacuations : [];
+
   // Hitung Rekap Laporan per Wilayah (Berapa laporan & banyaknya di wilayah mana)
-  const areaBreakdown = areas.map((area) => {
-    const areaReports = reports.filter((r) => r.rt_rw_id === area.id);
+  const areaBreakdown = safeAreas.map((area) => {
+    const areaReports = safeReports.filter((r) => r.rt_rw_id === area.id);
     const floodCount = areaReports.filter((r) => r.hazard_type === 'Flood').length;
     const drainCount = areaReports.filter((r) => r.hazard_type === 'Clogged_Drain').length;
     const trashCount = areaReports.filter((r) => r.hazard_type === 'Trash').length;
@@ -382,8 +387,8 @@ export default function AdminDashboard({
     const verifiedCount = areaReports.filter(
       (r) => r.status === 'Verified' || r.status === 'Task_Created' || r.status === 'Closed'
     ).length;
-    const areaTasks = tasks.filter((t) => t.rt_rw_id === area.id);
-    const areaEvacs = evacuations.filter((ev) => ev.rt_rw_id === area.id);
+    const areaTasks = safeTasks.filter((t) => t.rt_rw_id === area.id);
+    const areaEvacs = safeEvacuations.filter((ev) => ev.rt_rw_id === area.id);
     const ruleEval = ruleStatus?.areas?.find((a) => a.area_id === area.id);
 
     return {

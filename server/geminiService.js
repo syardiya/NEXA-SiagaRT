@@ -1326,7 +1326,7 @@ Keluarkan HANYA JSON valid tanpa markdown formatting dengan schema:
             rt_advice: Array.isArray(parsed.rt_advice) ? parsed.rt_advice : [],
             volunteer_advice: Array.isArray(parsed.volunteer_advice) ? parsed.volunteer_advice : [],
             broadcast_draft: parsed.broadcast_draft || "",
-            processed_by: `Google Gemini (${model} Proactive Sensor Intelligence)`,
+            processed_by: "Sistem Peringatan Dini NEXA SiagaRT",
             generated_at: new Date().toISOString()
           };
           proactiveBriefCache = { signature, at: Date.now(), data: finalAdvisory };

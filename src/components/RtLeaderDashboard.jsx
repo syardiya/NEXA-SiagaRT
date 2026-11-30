@@ -30,6 +30,7 @@ export default function RtLeaderDashboard({
   // Community Coordination Broadcast Template State
   const [selectedPhaseTemplate, setSelectedPhaseTemplate] = useState('PREVENT'); // 'PREVENT' | 'RESPOND' | 'RECOVER'
   const [copiedBroadcast, setCopiedBroadcast] = useState(false);
+  const [copiedTemplateKey, setCopiedTemplateKey] = useState(null);
 
   const afterCameraInputRef = useRef(null);
   const afterGalleryInputRef = useRef(null);
@@ -52,20 +53,23 @@ export default function RtLeaderDashboard({
   };
 
   // Multi RT Leader Switcher
-  const rtLeaders = users.filter(u => u.role === 'RT_Leader');
+  const safeUsers = Array.isArray(users) ? users : [];
+  const rtLeaders = safeUsers.filter(u => u && u.role === 'RT_Leader');
   const [selectedLeaderId, setSelectedLeaderId] = useState('');
-  const currentLeader = rtLeaders.find(u => u.id === selectedLeaderId) || rtLeaders[0] || {
+  const currentLeader = rtLeaders.find(u => u.id === selectedLeaderId) || rtLeaders[0] || (loggedInUser?.role === 'RT_Leader' ? loggedInUser : {
     id: "user-rt-bambang",
     full_name: "Pak Bambang Supriyadi",
     area_label: "RT 04 / RW 02 Kampung Melayu",
     telegram_subscribe_token: "TOKEN_RT04_KM89",
     rt_rw_id: "area-km-04-02"
-  };
+  });
 
   // 1. Community Verification Queue (All pending reports in RT/RW)
-  const pendingReports = reports.filter(r => r.status === 'Pending');
-  const activeTasks = tasks.filter(t => t.status === 'In_Progress');
-  const completedTasks = tasks.filter(t => t.status === 'Completed');
+  const safeReports = Array.isArray(reports) ? reports : [];
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const pendingReports = safeReports.filter(r => r && r.status === 'Pending');
+  const activeTasks = safeTasks.filter(t => t && t.status === 'In_Progress');
+  const completedTasks = safeTasks.filter(t => t && t.status === 'Completed');
 
   // Broadcast Templates for RT/RW to forward to Residents' WhatsApp / Telegram Group
   const broadcastTemplates = {
@@ -104,10 +108,17 @@ export default function RtLeaderDashboard({
       `3. Warga yang membutuhkan pemeriksaan kesehatan pasca-banjir dapat melapor ke Posko RT.`
   };
 
-  const handleCopyBroadcast = () => {
-    navigator.clipboard.writeText(broadcastTemplates[selectedPhaseTemplate]);
-    setCopiedBroadcast(true);
-    setTimeout(() => setCopiedBroadcast(false), 3000);
+  const handleCopyBroadcast = (key = 'PHASE_TEMPLATE', customText = null) => {
+    const textToCopy = customText || broadcastTemplates[selectedPhaseTemplate];
+    if (textToCopy) {
+      navigator.clipboard.writeText(textToCopy);
+      setCopiedBroadcast(true);
+      setCopiedTemplateKey(key);
+      setTimeout(() => {
+        setCopiedBroadcast(false);
+        setCopiedTemplateKey(null);
+      }, 3000);
+    }
   };
 
   const handleOpenTaskCreation = (report) => {
