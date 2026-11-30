@@ -89,16 +89,16 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-2xl bg-white border border-slate-300 rounded-2xl shadow-2xl p-6 text-slate-900 my-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
+      <div className="relative w-full max-w-2xl bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[92dvh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-100 text-blue-700 border border-blue-200">
+        <div className="flex items-start sm:items-center justify-between gap-3 pb-4 border-b border-blue-100">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-2xl bg-blue-100 text-blue-700 border border-blue-200 shrink-0">
               <Camera className="w-6 h-6" />
             </div>
-            <div>
-              <h3 className="text-lg md:text-xl font-extrabold text-slate-900">Formulir Laporan Warga</h3>
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">Formulir Laporan Warga</h3>
               <p className="text-xs md:text-sm text-slate-600">
                 Laporan langsung dianalisis AI dan diteruskan ke RT (Pencegahan) serta NGO/Relawan (Penanganan)
               </p>
@@ -106,7 +106,7 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
           </div>
           <button
             onClick={handleClose}
-            className="px-3 py-1.5 text-slate-700 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs transition-colors"
+            className="bubble-sm min-h-[40px] shrink-0 px-3.5 py-2 text-slate-700 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer"
           >
             ✕ Tutup
           </button>
@@ -173,7 +173,7 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
             <div className="flex justify-end gap-3 pt-2">
               <button
                 onClick={handleClose}
-                className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition-all"
+                className="bubble-sm min-h-[44px] px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-sm shadow-md cursor-pointer"
               >
                 Selesai & Kembali ke Halaman Utama
               </button>
@@ -184,17 +184,17 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
           <form onSubmit={handleSubmit} className="py-4 space-y-4">
             {/* Langkah 1: Pilih Jenis Masalah */}
             <div>
-              <label className="text-xs md:text-sm font-extrabold text-slate-900 block mb-1.5">
+              <label className="text-xs md:text-sm font-extrabold text-blue-950 block mb-2">
                 1. Pilih Jenis Masalah yang Dilaporkan:
               </label>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setHazardType('Clogged_Drain')}
-                  className={`p-3 rounded-xl border-2 text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+                  className={`bubble-sm min-h-[52px] p-3 rounded-2xl border-2 text-xs font-bold flex sm:flex-col items-center justify-between sm:justify-center gap-1 cursor-pointer ${
                     hazardType === 'Clogged_Drain'
                       ? 'bg-amber-50 border-amber-500 text-amber-950 shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50/40'
                   }`}
                 >
                   <span className="text-sm">🚧 Saluran Mampet</span>
@@ -204,10 +204,10 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
                 <button
                   type="button"
                   onClick={() => setHazardType('Trash')}
-                  className={`p-3 rounded-xl border-2 text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+                  className={`bubble-sm min-h-[52px] p-3 rounded-2xl border-2 text-xs font-bold flex sm:flex-col items-center justify-between sm:justify-center gap-1 cursor-pointer ${
                     hazardType === 'Trash'
                       ? 'bg-purple-50 border-purple-500 text-purple-950 shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-purple-50/40'
                   }`}
                 >
                   <span className="text-sm">🗑️ Tumpukan Sampah</span>
@@ -217,10 +217,10 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
                 <button
                   type="button"
                   onClick={() => setHazardType('Flood')}
-                  className={`p-3 rounded-xl border-2 text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+                  className={`bubble-sm min-h-[52px] p-3 rounded-2xl border-2 text-xs font-bold flex sm:flex-col items-center justify-between sm:justify-center gap-1 cursor-pointer ${
                     hazardType === 'Flood'
                       ? 'bg-red-50 border-red-500 text-red-950 shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-red-50/40'
                   }`}
                 >
                   <span className="text-sm">🌊 Banjir / Darurat</span>
@@ -278,18 +278,18 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
             </div>
 
             {/* Langkah 4: Foto */}
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs md:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                  <Camera className="w-4 h-4 text-blue-600" />
+            <div className="bg-blue-50/60 p-3.5 rounded-2xl border border-blue-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <label className="text-xs md:text-sm font-extrabold text-blue-950 flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-blue-600 shrink-0" />
                   4. Ambil Foto Kondisi:
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-600">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-700">
                   <input
                     type="checkbox"
                     checked={previewPrivacyBlur}
                     onChange={(e) => setPreviewPrivacyBlur(e.target.checked)}
-                    className="rounded text-blue-600"
+                    className="rounded text-blue-600 w-4 h-4"
                   />
                   <span>Samarkan Wajah/Privasi (UU PDP)</span>
                 </label>
@@ -338,9 +338,9 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
                       disabled={compressing}
-                      className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                      className="bubble-sm min-h-[44px] flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-xs font-bold shadow-xs cursor-pointer"
                     >
-                      <Camera className="w-4 h-4" />
+                      <Camera className="w-4 h-4 shrink-0" />
                       <span>Buka Kamera HP</span>
                     </button>
 
@@ -348,9 +348,9 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
                       type="button"
                       onClick={() => galleryInputRef.current?.click()}
                       disabled={compressing}
-                      className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition-all cursor-pointer"
+                      className="bubble-sm min-h-[44px] flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white hover:bg-blue-50 border border-blue-200 text-slate-800 text-xs font-bold cursor-pointer"
                     >
-                      <ImageIcon className="w-4 h-4 text-slate-700" />
+                      <ImageIcon className="w-4 h-4 text-blue-600 shrink-0" />
                       <span>Pilih dari Galeri</span>
                     </button>
                   </div>
@@ -390,32 +390,32 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
             </div>
 
             {/* Footer Submit */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-              <span className="text-xs text-slate-600 font-medium flex items-center gap-1">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-blue-100">
+              <span className="text-xs text-slate-600 font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 Identitas aman dilindungi UU PDP
               </span>
-              <div className="flex gap-2">
+              <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200"
+                  className="bubble-sm min-h-[44px] px-4 py-2.5 rounded-2xl text-xs md:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-extrabold bg-red-600 hover:bg-red-700 text-white shadow-md disabled:opacity-50 transition-all"
+                  className="bubble-sm flex-1 sm:flex-none min-h-[44px] flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl text-xs md:text-sm font-extrabold bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-md disabled:opacity-50 cursor-pointer"
                 >
                   {loading ? (
                     <>
-                      <Sparkles className="w-4 h-4 animate-spin text-white" />
+                      <Sparkles className="w-4 h-4 animate-spin text-white shrink-0" />
                       <span>Memproses dengan AI...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4" />
+                      <Sparkles className="w-4 h-4 shrink-0" />
                       <span>Kirim Laporan Sekarang</span>
                     </>
                   )}

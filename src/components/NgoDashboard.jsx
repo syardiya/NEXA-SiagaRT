@@ -135,18 +135,18 @@ export default function NgoDashboard({
   return (
     <div className="space-y-6 text-slate-900">
       {/* Top Banner - Volunteer & RT/RW Response Portal */}
-      <div className="bg-white border-2 border-rose-500/30 rounded-2xl p-5 shadow-sm">
+      <div className="bubble border-2 border-rose-500/30 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="p-3 rounded-xl bg-rose-100 text-rose-800 border border-rose-300">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+            <div className="p-3 rounded-2xl bg-rose-100 text-rose-800 border border-rose-300 shrink-0">
               <Users className="w-7 h-7" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg md:text-xl font-extrabold text-slate-900">
+                <h2 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">
                   Halaman Portal Relawan (Volunteers) — Aksi PREVENT & RESPOND
                 </h2>
-                <span className="text-xs bg-rose-100 text-rose-900 px-2.5 py-0.5 rounded-md font-bold border border-rose-300">
+                <span className="text-xs bg-rose-100 text-rose-900 px-2.5 py-0.5 rounded-full font-bold border border-rose-300">
                   {loggedInUser ? `Masuk Sebagai: ${loggedInUser.full_name}` : 'Portal Relawan & Dukungan Bantuan'}
                 </span>
               </div>
@@ -158,16 +158,16 @@ export default function NgoDashboard({
 
           <button
             onClick={() => setShowNewModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs md:text-sm shadow-sm transition-all cursor-pointer"
+            className="bubble-sm w-full sm:w-auto min-h-[46px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs md:text-sm shadow-sm cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>Input Kondisi Banjir & Kebutuhan Bantuan</span>
           </button>
         </div>
       </div>
 
       {/* BAGIAN PREVENT UNTUK RELAWAN: TUGAS LAPANGAN DARI RT/RW */}
-      <div className="bg-white border-2 border-emerald-200 rounded-2xl p-5 shadow-sm space-y-4">
+      <div className="bubble border-2 border-emerald-200/80 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
             <Flame className="w-5 h-5 text-emerald-600" />

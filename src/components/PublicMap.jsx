@@ -187,86 +187,87 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
   }, [areas, reports, currentRole, filterType]);
 
   return (
-    <div className="relative w-full h-[500px] rounded-2xl overflow-hidden border border-slate-300 shadow-md bg-white">
-      {/* Map container */}
-      <div ref={mapContainerRef} className="w-full h-full z-0" />
-
-      {/* Top Overlay: PDP Privacy Badge */}
-      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 max-w-md">
+    <div className="w-full rounded-2xl overflow-hidden border border-blue-200/90 shadow-md bg-white/90">
+      {/* Bar Atas Non-Overlap: Badge Privasi UU PDP & Filter Kategori (Rapi di Laptop, Android, & iPhone) */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 p-3 bg-white/95 border-b border-blue-100">
         {currentRole === 'PUBLIC' || currentRole === 'NGO' ? (
-          <div className="bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-slate-300 text-xs shadow-md flex items-center gap-2 text-slate-800">
+          <div className="flex items-center gap-2 text-xs text-slate-800 min-w-0">
             <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-            <div>
-              <span className="font-bold text-slate-900">Peta Wilayah RT (Aman UU PDP):</span>{' '}
+            <div className="leading-snug">
+              <span className="font-bold text-blue-950">Peta Wilayah RT (Aman UU PDP):</span>{' '}
               <span className="text-slate-600">Titik rumah warga disamarkan demi privasi.</span>
             </div>
           </div>
         ) : (
-          <div className="bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-emerald-400 text-xs shadow-md flex items-center gap-2 text-slate-800">
+          <div className="flex items-center gap-2 text-xs text-slate-800 min-w-0">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-            <div>
+            <div className="leading-snug">
               <span className="font-bold text-emerald-900">Mode Pengurus RT:</span>{' '}
               <span className="text-slate-700">Menampilkan titik lokasi presisi untuk gotong royong.</span>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Filter Chips Overlay - Clean White High Contrast */}
-      <div className="absolute top-3 right-3 z-10 bg-white/95 backdrop-blur-xs p-1.5 rounded-xl border border-slate-300 shadow-md flex items-center gap-1 text-xs">
-        <button
-          onClick={() => setFilterType('ALL')}
-          className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-            filterType === 'ALL' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          Semua
-        </button>
-        <button
-          onClick={() => setFilterType('Clogged_Drain')}
-          className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-            filterType === 'Clogged_Drain' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white"></span>
-          Saluran
-        </button>
-        <button
-          onClick={() => setFilterType('Trash')}
-          className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-            filterType === 'Trash' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-white"></span>
-          Sampah
-        </button>
-        <button
-          onClick={() => setFilterType('Flood')}
-          className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-            filterType === 'Flood' ? 'bg-red-600 text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-red-600 border border-white"></span>
-          Banjir
-        </button>
-      </div>
-
-      {/* Info jika belum ada laporan sama sekali */}
-      {reports.length === 0 && !selectedItem && (
-        <div className="absolute bottom-4 left-4 right-4 z-10 bg-white/95 backdrop-blur-xs px-4 py-3 rounded-xl border border-slate-300 shadow-md max-w-lg text-xs text-slate-700 flex items-center justify-between gap-3">
-          <div>
-            <strong className="text-slate-900 block">Peta Bersih (0 Laporan Aktif)</strong>
-            <span>Titik lokasi akan otomatis muncul di peta begitu ada warga yang mengirim laporan bahaya/banjir.</span>
-          </div>
-          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold shrink-0">
-            Siaga Real-Time
-          </span>
+        {/* Filter Chips - Ukuran Sentuh Nyaman & Tidak Menutupi Zoom Peta */}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs shrink-0">
+          <button
+            onClick={() => setFilterType('ALL')}
+            className={`bubble-sm min-h-[38px] px-3.5 py-1.5 rounded-full font-bold cursor-pointer ${
+              filterType === 'ALL' ? 'bg-blue-600 text-white shadow-xs' : 'bg-blue-50/70 text-slate-700 hover:bg-blue-100/70 border border-blue-100'
+            }`}
+          >
+            Semua
+          </button>
+          <button
+            onClick={() => setFilterType('Clogged_Drain')}
+            className={`bubble-sm min-h-[38px] px-3.5 py-1.5 rounded-full font-bold flex items-center gap-1.5 cursor-pointer ${
+              filterType === 'Clogged_Drain' ? 'bg-amber-500 text-white shadow-xs' : 'bg-blue-50/70 text-slate-700 hover:bg-amber-50 border border-blue-100'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white shrink-0"></span>
+            Saluran
+          </button>
+          <button
+            onClick={() => setFilterType('Trash')}
+            className={`bubble-sm min-h-[38px] px-3.5 py-1.5 rounded-full font-bold flex items-center gap-1.5 cursor-pointer ${
+              filterType === 'Trash' ? 'bg-purple-600 text-white shadow-xs' : 'bg-blue-50/70 text-slate-700 hover:bg-purple-50 border border-blue-100'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-white shrink-0"></span>
+            Sampah
+          </button>
+          <button
+            onClick={() => setFilterType('Flood')}
+            className={`bubble-sm min-h-[38px] px-3.5 py-1.5 rounded-full font-bold flex items-center gap-1.5 cursor-pointer ${
+              filterType === 'Flood' ? 'bg-red-600 text-white shadow-xs' : 'bg-blue-50/70 text-slate-700 hover:bg-red-50 border border-blue-100'
+            }`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600 border border-white shrink-0"></span>
+            Banjir
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Bottom Floating Legend / Selected Item Card */}
-      {selectedItem && (
-        <div className="absolute bottom-4 left-4 right-4 z-10 bg-white p-4 rounded-xl border-2 border-blue-500 shadow-2xl animate-fade-in max-w-lg text-slate-900">
+      {/* Area Kanvas Peta */}
+      <div className="relative w-full h-[360px] sm:h-[440px] lg:h-[480px]">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+        {/* Info jika belum ada laporan sama sekali */}
+        {reports.length === 0 && !selectedItem && (
+          <div className="absolute bottom-3 left-3 right-3 z-10 bg-white/95 backdrop-blur-md px-3.5 py-2.5 rounded-2xl border border-blue-200 shadow-md max-w-lg text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <strong className="text-blue-950 block">Peta Bersih (0 Laporan Aktif)</strong>
+              <span>Titik lokasi akan otomatis muncul di peta begitu ada warga yang mengirim laporan bahaya/banjir.</span>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold shrink-0">
+              Siaga Real-Time
+            </span>
+          </div>
+        )}
+
+        {/* Bottom Floating Legend / Selected Item Card */}
+        {selectedItem && (
+          <div className="absolute bottom-3 left-3 right-3 z-10 bg-white/95 backdrop-blur-md p-4 rounded-2xl border-2 border-blue-500 shadow-2xl animate-fade-in max-w-lg text-slate-900 max-h-[60%] overflow-y-auto">
           <div className="flex items-start justify-between">
             <div>
               <div className="flex items-center gap-2">
@@ -327,6 +328,7 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

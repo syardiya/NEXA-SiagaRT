@@ -113,21 +113,21 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-white border border-slate-300 rounded-2xl shadow-2xl p-6 text-slate-900 my-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm animate-fade-in overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">
+        <div className="flex items-start justify-between gap-2 pb-3 border-b border-blue-100">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2.5 rounded-2xl bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0">
               <UserPlus className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-lg font-extrabold text-slate-900">Pendaftaran Relawan & Pengurus RT</h3>
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-extrabold text-blue-950">Pendaftaran Relawan & Pengurus RT</h3>
               <p className="text-xs text-slate-600">Daftar untuk ikut membantu tindakan lapangan & membuka halaman Relawan</p>
             </div>
           </div>
-          <button onClick={onClose} className="px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-lg bg-slate-100 border border-slate-300 font-bold text-xs">
+          <button onClick={onClose} className="bubble-sm min-h-[38px] min-w-[38px] shrink-0 px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer">
             ✕
           </button>
         </div>

@@ -5,6 +5,7 @@ import ReportModal from './components/ReportModal';
 import RtLeaderDashboard from './components/RtLeaderDashboard';
 import NgoDashboard from './components/NgoDashboard';
 import AdminDashboard from './components/AdminDashboard';
+import WaveBackground from './components/WaveBackground';
 import TelegramSimulatorModal from './components/TelegramSimulatorModal';
 import RegisterModal from './components/RegisterModal';
 import LoginModal from './components/LoginModal';
@@ -362,10 +363,12 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+    <div className="relative min-h-screen text-slate-900 flex flex-col font-sans overflow-x-clip">
+      <WaveBackground />
+
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-emerald-600 text-white px-5 py-3 rounded-xl font-bold text-xs md:text-sm shadow-xl flex items-center gap-2">
+        <div className="fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-emerald-600 text-white px-5 py-3.5 rounded-2xl font-bold text-xs md:text-sm shadow-xl flex items-center gap-2 max-w-md ml-auto">
           <CheckCircle className="w-5 h-5 text-white shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -392,21 +395,21 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto safe-px py-5 sm:py-6 space-y-6">
         
         {/* VIEW 1: TAMPILAN UTAMA WARGA (PETA BENCANA & LAPORAN) */}
         {currentRole === 'PUBLIC' && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-6 fade-up">
             
             {/* Kartu Utama: Final NEXA Identity & Ajakan Melapor */}
-            <div className="rounded-2xl bg-white border-2 border-blue-200 p-6 md:p-7 shadow-sm space-y-5">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="bubble p-5 sm:p-7 space-y-5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                 <div className="max-w-2xl space-y-2.5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-extrabold">
-                    <Sparkles className="w-4 h-4 text-blue-600" />
+                  <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-200 text-blue-800 text-[11px] sm:text-xs font-extrabold">
+                    <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
                     <span>PREVENT (Sebelum Banjir) • RESPOND (Saat Banjir) • RECOVER (Pasca Banjir)</span>
                   </div>
-                  <h2 className="text-xl md:text-2xl font-extrabold text-slate-900 leading-snug">
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-blue-950 leading-snug">
                     Penilaian Risiko Banjir & Prioritas Bantuan Tingkat RT Berbantuan AI
                   </h2>
                   <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
@@ -414,49 +417,57 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Tombol Utama Besar & Mudah Dilihat */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                {/* Tombol Utama Proporsional & Nyaman Disentuh (iPhone/Android/Laptop) */}
+                <div className="grid grid-cols-1 sm:grid-cols-5 lg:flex lg:flex-row items-stretch gap-3 shrink-0">
                   <button
                     onClick={() => setIsReportModalOpen(true)}
-                    className="flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm md:text-base shadow-md transition-all cursor-pointer"
+                    className="bubble-sm cta-glow sm:col-span-3 min-h-[54px] flex items-center justify-center gap-3 px-5 py-3.5 rounded-[26px] bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white font-extrabold text-sm md:text-base cursor-pointer"
                   >
-                    <Camera className="w-5 h-5" />
-                    <span>Kirim Laporan Bahaya / Banjir</span>
+                    <span className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                      <Camera className="w-5 h-5" />
+                    </span>
+                    <span className="text-left leading-tight">
+                      Kirim Laporan Bahaya / Banjir
+                      <span className="block text-[11px] font-medium text-blue-100">Foto &amp; kirim, tanpa daftar</span>
+                    </span>
                   </button>
 
                   <button
                     onClick={() => setIsHowToModalOpen(true)}
-                    className="flex items-center justify-center gap-2 px-4 py-4 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs md:text-sm transition-all cursor-pointer"
+                    className="bubble-sm sm:col-span-2 min-h-[54px] flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-[26px] bg-slate-400/20 hover:bg-slate-400/30 backdrop-blur-xl border border-white/80 text-slate-800 font-bold text-xs md:text-sm shadow-inner cursor-pointer"
                   >
-                    <HelpCircle className="w-4 h-4 text-blue-600" />
-                    <span>Cara Melapor</span>
+                    <HelpCircle className="w-5 h-5 text-blue-600 shrink-0" />
+                    <span className="text-left leading-tight">
+                      Cara Melapor
+                      <span className="block text-[11px] font-medium text-slate-600">Panduan singkat</span>
+                    </span>
                   </button>
                 </div>
               </div>
 
               {/* 3 Pertanyaan Utama Identitas NEXA */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200 text-xs">
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <strong className="text-blue-900 block font-extrabold">1. Seberapa Bahaya Banjirnya?</strong>
-                  <span className="text-slate-600">Menilai <em>Flood Severity</em> (tinggi air, kecepatan naik air, dan bahaya arus/sumbatan).</span>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-blue-100 text-xs">
+                <div className="lift bg-white/80 p-3.5 rounded-2xl border border-blue-100">
+                  <strong className="text-blue-950 block font-extrabold mb-0.5">1. Seberapa Bahaya Banjirnya?</strong>
+                  <span className="text-slate-600 leading-relaxed">Menilai <em>Flood Severity</em> (tinggi air, kecepatan naik air, dan bahaya arus/sumbatan).</span>
                 </div>
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <strong className="text-rose-900 block font-extrabold">2. Siapa yang Paling Berisiko?</strong>
-                  <span className="text-slate-600">Mengidentifikasi lansia, balita, warga berkursi roda, dan akses jalan yang terputus.</span>
+                <div className="lift bg-white/80 p-3.5 rounded-2xl border border-rose-100">
+                  <strong className="text-rose-900 block font-extrabold mb-0.5">2. Siapa yang Paling Berisiko?</strong>
+                  <span className="text-slate-600 leading-relaxed">Mengidentifikasi lansia, balita, warga berkursi roda, dan akses jalan yang terputus.</span>
                 </div>
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <strong className="text-emerald-900 block font-extrabold">3. Siapa yang Ditolong Pertama?</strong>
-                  <span className="text-slate-600">Menentukan <em>Emergency Priority</em> agar RT/RW dan Relawan bergerak ke titik paling kritis.</span>
+                <div className="lift bg-white/80 p-3.5 rounded-2xl border border-emerald-100">
+                  <strong className="text-emerald-900 block font-extrabold mb-0.5">3. Siapa yang Ditolong Pertama?</strong>
+                  <span className="text-slate-600 leading-relaxed">Menentukan <em>Emergency Priority</em> agar RT/RW dan Relawan bergerak ke titik paling kritis.</span>
                 </div>
               </div>
             </div>
 
             {/* BAGIAN UTAMA 1: PETA BENCANA & TITIK LAPORAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="bubble p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base md:text-lg flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-blue-600" />
+                  <h3 className="font-extrabold text-blue-950 text-base md:text-lg flex items-center gap-2">
+                    <MapPin className="w-5 h-5 text-blue-600 shrink-0" />
                     <span>Peta Bencana & Titik Laporan Lingkungan RT/RW</span>
                   </h3>
                   <p className="text-xs md:text-sm text-slate-600">
@@ -473,11 +484,11 @@ export default function App() {
             </div>
 
             {/* BAGIAN UTAMA 2: DAFTAR LAPORAN WARGA TERBARU & STATUS PENANGANAN */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div className="bubble p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100 pb-3">
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base md:text-lg flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-blue-600" />
+                  <h3 className="font-extrabold text-blue-950 text-base md:text-lg flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-blue-600 shrink-0" />
                     <span>Daftar Laporan Warga Terbaru & Rekomendasi AI ({reports.length})</span>
                   </h3>
                   <p className="text-xs text-slate-600">
@@ -487,19 +498,19 @@ export default function App() {
 
                 <button
                   onClick={() => setIsHistoryModalOpen(true)}
-                  className="text-xs font-bold text-blue-700 hover:text-blue-900 underline flex items-center gap-1"
+                  className="bubble-sm min-h-[38px] px-3.5 py-1.5 rounded-full bg-blue-50/90 hover:bg-blue-100 text-xs font-bold text-blue-800 border border-blue-200 flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Bell className="w-3.5 h-3.5" />
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
                   <span>Lihat Semua Riwayat Bencana</span>
                 </button>
               </div>
 
               {reports.length === 0 ? (
-                <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                  <p className="text-sm md:text-base font-extrabold text-slate-800">
+                <div className="p-7 sm:p-8 text-center bg-white/75 rounded-2xl border border-blue-100 space-y-2">
+                  <p className="text-sm md:text-base font-extrabold text-blue-950">
                     Belum Ada Laporan Masuk (0 Laporan)
                   </p>
-                  <p className="text-xs text-slate-600 max-w-lg mx-auto">
+                  <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
                     Sistem dimulai dalam keadaan bersih. Silakan klik tombol <strong>&quot;Kirim Laporan Bahaya / Banjir&quot;</strong> di atas untuk menguji alur laporan warga menuju Ketua RT dan Relawan.
                   </p>
                 </div>
@@ -510,17 +521,17 @@ export default function App() {
                     const floodSev = r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
                     const emergPrio = r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
                     return (
-                      <div key={r.id} className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3">
+                      <div key={r.id} className="lift bg-white/85 border border-blue-100 rounded-2xl p-4 flex flex-col justify-between gap-3">
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
                               isFlood
                                 ? 'bg-red-100 text-red-900 border-red-300'
                                 : 'bg-blue-100 text-blue-900 border-blue-200'
                             }`}>
                               {r.hazard_type_label || r.hazard_type}
                             </span>
-                            <span className="text-[11px] font-extrabold text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                            <span className="text-[11px] font-extrabold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
                               Priority: {emergPrio} (Severity: {floodSev})
                             </span>
                           </div>
@@ -534,7 +545,7 @@ export default function App() {
                           </p>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
+                        <div className="pt-2.5 border-t border-blue-100/80 flex flex-wrap items-center justify-between gap-1 text-xs">
                           <span className="font-bold text-slate-700">
                             {isFlood ? '➔ Koordinasi RT & Relawan' : '➔ Verifikasi Pencegahan RT'}
                           </span>
@@ -555,35 +566,35 @@ export default function App() {
 
             {/* BAGIAN UTAMA 3: JADWAL GOTONG ROYONG AKTIF */}
             {activeTasksList.length > 0 && (
-              <div className="bg-white border-2 border-emerald-200 rounded-2xl p-5 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="bubble border-2 border-emerald-300/80 p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-3">
                   <div className="flex items-center gap-2">
-                    <Flame className="w-5 h-5 text-emerald-600" />
+                    <Flame className="w-5 h-5 text-emerald-600 shrink-0" />
                     <h3 className="font-extrabold text-slate-900 text-base md:text-lg">
                       Kegiatan Gotong Royong Pencegahan Sebelum Hujan
                     </h3>
                   </div>
-                  <span className="text-xs bg-amber-100 text-amber-900 px-3 py-1 rounded-lg border border-amber-300 font-extrabold">
+                  <span className="text-xs bg-amber-100 text-amber-900 px-3 py-1 rounded-full border border-amber-300 font-extrabold">
                     ⏱ Target Sebelum Hujan BMKG
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {activeTasksList.map(task => (
-                    <div key={task.id} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
+                    <div key={task.id} className="lift bg-white/85 p-4 rounded-2xl border border-blue-100 space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <strong className="text-slate-900 block text-sm md:text-base font-extrabold">{task.title}</strong>
                           <span className="text-xs font-semibold text-slate-600">{task.kelurahan}</span>
                         </div>
-                        <span className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-bold shrink-0">
+                        <span className="text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold shrink-0">
                           {task.rain_forecast_note}
                         </span>
                       </div>
                       <p className="text-xs text-slate-800 bg-white p-3 rounded-xl border border-slate-200 font-sans whitespace-pre-line leading-relaxed">
                         {task.sop_action_plan}
                       </p>
-                      <div className="flex items-center justify-between text-xs text-slate-700 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 pt-1">
                         <span>Pengurus: <strong>{task.verified_by_name}</strong></span>
                         <span className="text-emerald-800 font-extrabold">{task.volunteers_count} Warga Terlibat</span>
                       </div>
@@ -656,15 +667,15 @@ export default function App() {
 
       {/* MODAL 2: LONCENG RIWAYAT BENCANA & AKTIVITAS */}
       {isHistoryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto animate-fade-in">
-          <div className="relative w-full max-w-3xl bg-white border border-slate-300 rounded-2xl shadow-2xl p-6 text-slate-900 my-8 max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-amber-100 text-amber-800 border border-amber-300">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-3xl bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[88dvh] flex flex-col">
+            <div className="flex items-start sm:items-center justify-between gap-3 pb-4 border-b border-blue-100">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-2xl bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
                   <Bell className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-extrabold text-slate-900">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">
                     Riwayat Bencana & Catatan Aktivitas Lingkungan
                   </h3>
                   <p className="text-xs md:text-sm text-slate-600">
@@ -674,7 +685,7 @@ export default function App() {
               </div>
               <button
                 onClick={() => setIsHistoryModalOpen(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 font-bold text-xs"
+                className="bubble-sm min-h-[40px] shrink-0 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 font-bold text-xs cursor-pointer"
               >
                 ✕ Tutup
               </button>
@@ -766,10 +777,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 flex justify-end">
+            <div className="pt-3 border-t border-blue-100 flex justify-end">
               <button
                 onClick={() => setIsHistoryModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs md:text-sm"
+                className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm cursor-pointer"
               >
                 Tutup Riwayat
               </button>
@@ -780,21 +791,21 @@ export default function App() {
 
       {/* MODAL 3: PANDUAN CARA MENGIRIM LAPORAN (RAMAH ORANG TUA) */}
       {isHowToModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto animate-fade-in">
-          <div className="relative w-full max-w-xl bg-white border border-slate-300 rounded-2xl shadow-2xl p-6 text-slate-900 my-8 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-xl bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[88dvh] overflow-y-auto space-y-5">
+            <div className="flex items-start sm:items-center justify-between gap-3 pb-3 border-b border-blue-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2.5 rounded-2xl bg-blue-100 text-blue-700 border border-blue-200 shrink-0">
                   <HelpCircle className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-extrabold text-slate-900">Cara Mengirim Laporan Warga</h3>
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">Cara Mengirim Laporan Warga</h3>
                   <p className="text-xs md:text-sm text-slate-600">Panduan singkat 3 langkah mudah tanpa perlu login</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsHowToModalOpen(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs border border-slate-300"
+                className="bubble-sm min-h-[40px] shrink-0 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 font-bold text-xs border border-slate-300 cursor-pointer"
               >
                 ✕ Tutup
               </button>
@@ -839,10 +850,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+            <div className="pt-3 border-t border-blue-100 flex flex-col-reverse sm:flex-row justify-end gap-2.5">
               <button
                 onClick={() => setIsHowToModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs md:text-sm"
+                className="bubble-sm min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs md:text-sm cursor-pointer"
               >
                 Tutup
               </button>
@@ -851,9 +862,9 @@ export default function App() {
                   setIsHowToModalOpen(false);
                   setIsReportModalOpen(true);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs md:text-sm shadow-sm flex items-center gap-2"
+                className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Camera className="w-4 h-4" />
+                <Camera className="w-4 h-4 shrink-0" />
                 <span>Coba Kirim Laporan Sekarang</span>
               </button>
             </div>
@@ -863,21 +874,21 @@ export default function App() {
 
       {/* MODAL 4: TENTANG WEB NEXA SIAGART */}
       {isAboutModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto animate-fade-in">
-          <div className="relative w-full max-w-xl bg-white border border-slate-300 rounded-2xl shadow-2xl p-6 text-slate-900 my-8 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 border border-indigo-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-xl bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[88dvh] flex flex-col space-y-4">
+            <div className="flex items-start sm:items-center justify-between gap-3 pb-3 border-b border-blue-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 text-indigo-700 border border-indigo-200 shrink-0">
                   <Info className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-lg md:text-xl font-extrabold text-slate-900">Tentang NEXA SiagaRT</h3>
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">Tentang NEXA SiagaRT</h3>
                   <p className="text-xs md:text-sm text-slate-600">Sistem Peringatan Dini & Mitigasi Banjir Lingkungan</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAboutModalOpen(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs border border-slate-300"
+                className="bubble-sm min-h-[40px] shrink-0 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 font-bold text-xs border border-slate-300 cursor-pointer"
               >
                 ✕ Tutup
               </button>
@@ -918,10 +929,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 flex justify-end">
+            <div className="pt-3 border-t border-blue-100 flex justify-end">
               <button
                 onClick={() => setIsAboutModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs md:text-sm"
+                className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm cursor-pointer"
               >
                 Mengerti & Tutup
               </button>
@@ -957,15 +968,15 @@ export default function App() {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      {/* Footer Bersih */}
-      <footer className="mt-auto border-t border-slate-200 bg-white py-5 text-xs text-slate-600">
-        <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold text-slate-900">NEXA SiagaRT</span>
+      {/* Footer Bersih di Atas Ombak Air */}
+      <footer className="relative z-10 mt-auto border-t border-blue-100/90 bg-white/80 backdrop-blur-md pt-5 safe-bottom text-xs text-slate-600">
+        <div className="max-w-7xl mx-auto safe-px flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-extrabold text-blue-950">NEXA SiagaRT</span>
             <span>• Sistem Pencegahan RT & Tanggap Bencana Relawan/NGO</span>
           </div>
 
-          <div className="flex items-center gap-4 text-slate-600 font-semibold">
+          <div className="flex flex-wrap items-center gap-3 text-slate-600 font-semibold">
             <span>Integrasi Cuaca BMKG & BPBD</span>
             <span>•</span>
             <span>Sesuai UU PDP</span>

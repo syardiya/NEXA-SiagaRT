@@ -60,38 +60,39 @@ export default function TelegramSimulatorModal({
   const isConnected = messages.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[650px] text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in">
+      <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-[26px] shadow-2xl overflow-hidden flex flex-col h-[min(650px,88dvh)] text-slate-100">
         
         {/* Telegram App Header */}
-        <div className="bg-[#242f3d] p-4 flex items-center justify-between border-b border-slate-700 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-sky-400 to-blue-600 flex items-center justify-center shadow-md">
+        <div className="bg-[#242f3d] p-3.5 sm:p-4 flex items-center justify-between gap-2 border-b border-slate-700 shadow-md">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-tr from-sky-400 to-blue-600 flex items-center justify-center shadow-md">
               <Bot className="w-5 h-5 text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h3 className="font-bold text-white text-sm">NEXA Bot</h3>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <h3 className="font-bold text-white text-sm truncate">NEXA Bot</h3>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
               </div>
-              <p className="text-[11px] text-sky-300">@{botUsername} • Asisten Siaga RT/RW & Warga</p>
+              <p className="text-[11px] text-sky-300 truncate">@{botUsername} • Asisten Siaga RT/RW & Warga</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <a
               href={realDeepLink}
               target="_blank"
               rel="noopener noreferrer"
               title="Buka NEXA Bot langsung di HP"
-              className="p-1.5 text-sky-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors flex items-center gap-1.5 text-[11px] bg-sky-500/10 px-3 py-1.5 border border-sky-500/40 font-semibold"
+              className="min-h-[38px] text-sky-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 text-[11px] bg-sky-500/10 px-3 py-1.5 border border-sky-500/40 font-semibold"
             >
-              <span>Buka NEXA Bot di HP</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Buka NEXA Bot di HP</span>
+              <span className="sm:hidden">Buka di HP</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
             </a>
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

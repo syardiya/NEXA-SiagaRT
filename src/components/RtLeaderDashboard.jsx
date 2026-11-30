@@ -140,25 +140,25 @@ export default function RtLeaderDashboard({
   return (
     <div className="space-y-6 text-slate-900">
       {/* Top Banner: RT Central Action Hub & NEXA Bot */}
-      <div className="bg-white border-2 border-emerald-600/30 rounded-2xl p-5 shadow-sm">
+      <div className="bubble border-2 border-emerald-500/30 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="p-3 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+            <div className="p-3 rounded-2xl bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">
               <ShieldCheck className="w-7 h-7" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg md:text-xl font-extrabold text-slate-900">
+                <h2 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">
                   Pusat Komando RT/RW — Verifikasi & Koordinasi Komunitas
                 </h2>
-                <span className="text-xs bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-md font-bold border border-emerald-300">
+                <span className="text-xs bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full font-bold border border-emerald-300">
                   PREVENT & RESPOND Coordinator
                 </span>
                 {rtLeaders.length > 1 && (
                   <select
                     value={currentLeader.id}
                     onChange={(e) => setSelectedLeaderId(e.target.value)}
-                    className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900 font-bold focus:outline-none"
+                    className="max-w-full bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-bold focus:outline-none"
                   >
                     {rtLeaders.map(l => (
                       <option key={l.id} value={l.id}>
@@ -175,9 +175,9 @@ export default function RtLeaderDashboard({
           </div>
 
           {/* NEXA Bot Box */}
-          <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <div className="text-right text-xs">
-              <div className="flex items-center gap-1.5 justify-end text-blue-700 font-extrabold">
+          <div className="flex flex-wrap items-center gap-3 bg-white/85 p-3 rounded-2xl border border-blue-100 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="text-left sm:text-right text-xs">
+              <div className="flex items-center gap-1.5 sm:justify-end text-blue-700 font-extrabold">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                 <span>NEXA Bot Siaga</span>
               </div>
@@ -186,23 +186,23 @@ export default function RtLeaderDashboard({
 
             <button
               onClick={() => onOpenTelegram(currentLeader.telegram_subscribe_token)}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all"
+              className="bubble-sm min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs shadow-sm cursor-pointer"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4 shrink-0" />
               <span>Buka NEXA Bot</span>
             </button>
           </div>
         </div>
 
         {/* Info Koordinasi RT/RW + Dukungan Relawan (Volunteers) */}
-        <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mt-4 pt-3 border-t border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="text-slate-700 font-medium">
             <strong className="text-emerald-800">Alur Tindakan Nyata:</strong> Penggerak utama di lapangan adalah <strong>RT/RW bersama warga setempat</strong>. Jika saat banjir membutuhkan tangan tambahan, <strong>Relawan (Volunteers / NGO)</strong> siap mendukung berdasarkan prioritas risiko AI.
           </div>
           {onSwitchToNgo && (
             <button
               onClick={onSwitchToNgo}
-              className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 underline shrink-0"
+              className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 underline shrink-0 py-1 cursor-pointer"
             >
               <span>Buka Portal Relawan (Volunteers)</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -212,14 +212,14 @@ export default function RtLeaderDashboard({
       </div>
 
       {/* FITUR PANDUAN & TEMPLATE PENGUMUMAN WARGA (SIAP FORWARD KE GRUP WA/TELEGRAM RT) */}
-      <div className="bg-white border-2 border-blue-200 rounded-2xl p-5 shadow-sm space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+      <div className="bubble p-5 sm:p-6 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-100 text-blue-700">
+            <div className="p-2.5 rounded-2xl bg-blue-100 text-blue-700 shrink-0">
               <Megaphone className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-slate-900 text-base">
+              <h3 className="font-extrabold text-blue-950 text-base">
                 Template Pengumuman & Panduan Warga (Siap Teruskan ke Grup Warga)
               </h3>
               <p className="text-xs text-slate-600">
@@ -228,27 +228,27 @@ export default function RtLeaderDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 bg-blue-50/70 p-1.5 rounded-2xl border border-blue-100 text-xs w-full lg:w-auto">
             <button
               onClick={() => setSelectedPhaseTemplate('PREVENT')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                selectedPhaseTemplate === 'PREVENT' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-700 hover:text-slate-900'
+              className={`bubble-sm min-h-[38px] flex-1 sm:flex-none px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                selectedPhaseTemplate === 'PREVENT' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-700 hover:bg-white/70'
               }`}
             >
               1. PREVENT (Sebelum Hujan)
             </button>
             <button
               onClick={() => setSelectedPhaseTemplate('RESPOND')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                selectedPhaseTemplate === 'RESPOND' ? 'bg-red-600 text-white shadow-2xs' : 'text-slate-700 hover:text-slate-900'
+              className={`bubble-sm min-h-[38px] flex-1 sm:flex-none px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                selectedPhaseTemplate === 'RESPOND' ? 'bg-red-600 text-white shadow-2xs' : 'text-slate-700 hover:bg-white/70'
               }`}
             >
               2. RESPOND (Saat Banjir)
             </button>
             <button
               onClick={() => setSelectedPhaseTemplate('RECOVER')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                selectedPhaseTemplate === 'RECOVER' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-700 hover:text-slate-900'
+              className={`bubble-sm min-h-[38px] flex-1 sm:flex-none px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                selectedPhaseTemplate === 'RECOVER' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-700 hover:bg-white/70'
               }`}
             >
               3. RECOVER (Pasca Banjir)
