@@ -13,6 +13,7 @@ export default function NgoDashboard({
   areas = [], 
   users = [],
   stats = {},
+  proactiveAdvisory = null,
   loggedInUser = null,
   onOpenTelegram,
   onVerifyReport,
@@ -178,6 +179,53 @@ export default function NgoDashboard({
           </div>
         </div>
       </div>
+
+      {/* KESIAPSIAGAAN PROAKTIF RELAWAN (BPBD + BMKG + AI MESKI 0 LAPORAN) */}
+      {proactiveAdvisory?.has_potential_risk && (
+        <div className={`bubble p-5 space-y-3.5 border ${
+          proactiveAdvisory.overall_alert_level === 'KRITIS' || proactiveAdvisory.overall_alert_level === 'SIAGA'
+            ? 'border-red-200/90 bg-red-50/70'
+            : 'border-amber-200/90 bg-amber-50/70'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-black border ${
+                    proactiveAdvisory.overall_alert_level === 'KRITIS' || proactiveAdvisory.overall_alert_level === 'SIAGA'
+                      ? 'bg-red-600 text-white border-red-700'
+                      : 'bg-amber-500 text-white border-amber-600'
+                  }`}>
+                    BRIEFING PROAKTIF RELAWAN: {proactiveAdvisory.overall_alert_level}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-600 hidden sm:inline">
+                    {proactiveAdvisory.processed_by}
+                  </span>
+                </div>
+                <h3 className="font-extrabold text-blue-950 text-sm sm:text-base mt-0.5">
+                  {proactiveAdvisory.headline}
+                </h3>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-700 leading-relaxed">{proactiveAdvisory.ai_summary}</p>
+
+          {proactiveAdvisory.volunteer_advice?.length > 0 && (
+            <div className="bg-white/85 backdrop-blur-sm p-3.5 rounded-2xl border border-amber-200/80 space-y-1.5 shadow-xs text-xs">
+              <strong className="text-slate-900 block font-bold">Fokus Kesiapsiagaan Tim Relawan / NGO:</strong>
+              <ul className="space-y-1 text-slate-700">
+                {proactiveAdvisory.volunteer_advice.map((tip, idx) => (
+                  <li key={idx}>• {tip}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* BAGIAN PREVENT UNTUK RELAWAN: TUGAS LAPANGAN DARI RT/RW */}
       <div className="bubble border-2 border-emerald-200/80 p-5 sm:p-6 space-y-4">

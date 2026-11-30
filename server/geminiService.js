@@ -943,3 +943,195 @@ export function optimizeNgoFleetDispatch({
     allocations
   };
 }
+
+// =============================================================
+// PROACTIVE PRE-FLOOD AI ADVISORY (BERJALAN MESKI 0 LAPORAN WARGA)
+// =============================================================
+let proactiveBriefCache = { signature: null, at: 0, data: null };
+const PROACTIVE_CACHE_MS = 10 * 60 * 1000;
+
+export async function generateProactiveFloodAdvisory({
+  areas = [],
+  bpbdPosts = [],
+  bmkgForecast = {},
+  ruleAreas = []
+}) {
+  const warning = bmkgForecast?.active_warning || {};
+  const isWeatherWarning = Boolean(warning.is_active);
+  const siagaPosts = bpbdPosts.filter(p => {
+    const lvl = Number(p.siaga_level);
+    return lvl >= 1 && lvl <= 3;
+  });
+  const triggeredAreas = ruleAreas.filter(a => a.is_triggered);
+  const monitorAreas = ruleAreas.filter(a => a.true_conditions_count === 1);
+
+  const hasPotentialRisk = isWeatherWarning || siagaPosts.length > 0 || triggeredAreas.length > 0 || monitorAreas.length > 0;
+
+  // Signature cache agar hemat kuota Gemini: hanya hitung ulang jika data pintu air/cuaca berubah atau lewat 10 menit
+  const signature = JSON.stringify({
+    posts: bpbdPosts.map(p => [p.id, p.water_level_cm, p.siaga_level]),
+    warn: [isWeatherWarning, warning.headline || '', bmkgForecast?.intervals?.[0]?.rain_probability || ''],
+    rule: ruleAreas.map(a => [a.area_id, a.true_conditions_count])
+  });
+
+  if (
+    proactiveBriefCache.data &&
+    proactiveBriefCache.signature === signature &&
+    Date.now() - proactiveBriefCache.at < PROACTIVE_CACHE_MS
+  ) {
+    return proactiveBriefCache.data;
+  }
+
+  // Jika cuaca kondusif & semua pintu air Siaga 4 (Normal), tidak perlu memanggil Gemini
+  if (!hasPotentialRisk) {
+    const normalResult = {
+      has_potential_risk: false,
+      overall_alert_level: "NORMAL",
+      headline: "Kondisi Cuaca & Pintu Air Saat Ini Normal (Siaga 4)",
+      ai_summary: "Seluruh pos pantau pintu air BPBD DKI berada pada level Normal (Siaga 4) dan tidak ada peringatan hujan ekstrem aktif.",
+      priority_areas: [],
+      citizen_advice: [
+        "Tetap jaga kebersihan saluran air depan rumah agar tidak tersumbat sampah.",
+        "Gunakan tombol Lapor Bahaya jika melihat selokan mampet atau tumpukan sampah."
+      ],
+      rt_advice: [
+        "Pantau rutin kondisi drainase mikro di wilayah RT sebelum memasuki jam hujan.",
+        "Pastikan akun pengurus RT terhubung ke Bot Telegram untuk menerima peringatan otomatis."
+      ],
+      volunteer_advice: [
+        "Armada dan relawan dalam status siaga normal (Standby).",
+        "Gunakan waktu kondusif untuk pengecekan peralatan evakuasi dan pompa."
+      ],
+      broadcast_draft: "[INFO SIAGA RT] Kondisi pintu air dan cuaca DKI Jakarta saat ini Normal. Mari tetap jaga kebersihan got dan saluran air di lingkungan kita.",
+      processed_by: "NEXA Live Sensor Monitor (Normal / Hemat Kuota AI)",
+      generated_at: new Date().toISOString()
+    };
+    proactiveBriefCache = { signature, at: Date.now(), data: normalResult };
+    return normalResult;
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (apiKey && apiKey.trim().length > 10 && !apiKey.includes("your_gemini")) {
+    const candidateModels = [
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-flash-latest'
+    ];
+
+    const bpbdLines = bpbdPosts.length > 0
+      ? bpbdPosts.map(p => `- ${p.name}: ${p.water_level_cm} cm | ${p.status || `Siaga ${p.siaga_level}`} | Jam ${p.observed_at_wib || '-'} WIB${p.weather ? ` (${p.weather})` : ''}`).join('\n')
+      : '- Data pos pantau belum tersedia saat ini.';
+
+    const areaLines = ruleAreas.map(a =>
+      `- ${a.kelurahan} (${a.rt_code} ${a.rw_code}, Kec. ${a.kecamatan}): Status 2-of-3 = ${a.alert_level} (${a.true_conditions_count}/3 kondisi), Pos Terkait: ${a.conditions?.condition_1_bpbd?.post_name || '-'} (${a.conditions?.condition_1_bpbd?.water_level_cm ?? '-'} cm)`
+    ).join('\n');
+
+    const prompt = `Anda adalah sistem AI Hidrologi & Kesiapsiagaan Bencana NEXA SiagaRT untuk DKI Jakarta.
+Saat ini BELUM ADA laporan warga masuk (atau laporan sedang dipantau), namun sensor resmi mendeteksi potensi risiko hujan/banjir.
+Analisis kondisi real-time berikut dan susun rekomendasi siaga proaktif:
+
+1. DATA PINTU AIR BPBD DKI (DINAS SDA):
+${bpbdLines}
+
+2. CUACA & PERINGATAN DINI RESMI:
+- Status Peringatan Aktif: ${isWeatherWarning ? 'YA' : 'TIDAK'}
+- Sumber & Event: ${warning.source || 'Open-Meteo'} : ${warning.event || '-'}
+- Headline Cuaca: ${warning.headline || 'Prakiraan Hujan Lokal'}
+- Wilayah Terdampak CAP: ${Array.isArray(warning.affected_kecamatan) ? warning.affected_kecamatan.join(', ') : (warning.affected_kecamatan || 'DKI Jakarta')}
+
+3. EVALUASI ATURAN 2-OF-3 PER WILAYAH RT/RW:
+${areaLines || '- Seluruh wilayah saat ini masih dalam kondisi normal.'}
+
+Keluarkan HANYA JSON valid tanpa markdown formatting dengan schema:
+{
+  "has_potential_risk": true,
+  "overall_alert_level": "WASPADA" atau "SIAGA" atau "KRITIS",
+  "headline": "Judul singkat siaga proaktif berdasarkan data pintu air & cuaca di atas",
+  "ai_summary": "Ringkasan situasi ringkas dan jelas berdasarkan data pintu air & cuaca di atas",
+  "priority_areas": [
+    { "kelurahan": "Nama Kelurahan", "risk_reason": "Alasan spesifik dari data live", "action_focus": "Fokus pencegahan/kesiapsiagaan" }
+  ],
+  "citizen_advice": ["Langkah 1 untuk warga", "Langkah 2", "Langkah 3"],
+  "rt_advice": ["Langkah 1 untuk Ketua RT", "Langkah 2", "Langkah 3"],
+  "volunteer_advice": ["Langkah 1 untuk Relawan/NGO", "Langkah 2", "Langkah 3"],
+  "broadcast_draft": "Pesan siap salin untuk grup WA warga RT (maks 450 karakter)"
+}`;
+
+    for (const model of candidateModels) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" }
+          }),
+          signal: AbortSignal.timeout(15000)
+        });
+
+        if (!response.ok) continue;
+        const result = await response.json();
+        const textContent = result.candidates?.[0]?.content?.parts?.[0]?.text;
+        const parsed = extractJsonFromGeminiResponse(textContent);
+
+        if (parsed && parsed.headline) {
+          const finalAdvisory = {
+            has_potential_risk: true,
+            overall_alert_level: parsed.overall_alert_level || (triggeredAreas.length > 0 ? "SIAGA" : "WASPADA"),
+            headline: parsed.headline,
+            ai_summary: parsed.ai_summary || "",
+            priority_areas: Array.isArray(parsed.priority_areas) ? parsed.priority_areas.slice(0, 4) : [],
+            citizen_advice: Array.isArray(parsed.citizen_advice) ? parsed.citizen_advice : [],
+            rt_advice: Array.isArray(parsed.rt_advice) ? parsed.rt_advice : [],
+            volunteer_advice: Array.isArray(parsed.volunteer_advice) ? parsed.volunteer_advice : [],
+            broadcast_draft: parsed.broadcast_draft || "",
+            processed_by: `Google Gemini (${model} Proactive Sensor Intelligence)`,
+            generated_at: new Date().toISOString()
+          };
+          proactiveBriefCache = { signature, at: Date.now(), data: finalAdvisory };
+          return finalAdvisory;
+        }
+      } catch (err) {
+        console.warn(`Proactive Gemini (${model}) fallback:`, err.message);
+      }
+    }
+  }
+
+  // Fallback deterministik jika Gemini tidak terjangkau / limit
+  const priorityAreas = [...triggeredAreas, ...monitorAreas].slice(0, 3).map(a => ({
+    kelurahan: `${a.kelurahan} (${a.rt_code})`,
+    risk_reason: a.conditions?.condition_1_bpbd?.satisfied
+      ? `${a.conditions.condition_1_bpbd.post_name} berstatus ${a.conditions.condition_1_bpbd.status} (${a.conditions.condition_1_bpbd.water_level_cm} cm)`
+      : `Peringatan cuaca aktif di ${a.kecamatan}`,
+    action_focus: a.is_triggered ? "Siaga penuh & persiapan evakuasi kelompok rentan" : "Cek sumbatan got & bersihkan saluran sebelum hujan"
+  }));
+
+  const fallbackAdvisory = {
+    has_potential_risk: true,
+    overall_alert_level: triggeredAreas.length > 0 ? "SIAGA" : "WASPADA",
+    headline: warning.headline || `Peringatan Siaga Dini: ${siagaPosts.map(p => `${p.name} (${p.status})`).join(', ') || 'Potensi Hujan'}`,
+    ai_summary: `Meski belum ada laporan warga, data sensor resmi mendeteksi ${siagaPosts.length} pos pintu air di level Siaga 3/2/1${isWeatherWarning ? ' dan peringatan hujan aktif' : ''}.`,
+    priority_areas: priorityAreas,
+    citizen_advice: [
+      "Bersihkan sampah daun atau plastik di mulut selokan depan rumah sebelum hujan turun.",
+      "Amankan barang elektronik, dokumen penting, dan kendaraan ke tempat lebih tinggi.",
+      "Segera laporkan lewat tombol Lapor Bahaya jika melihat air mulai naik atau saluran mampet."
+    ],
+    rt_advice: [
+      "Periksa titik rawan genangan dan saluran induk di wilayah RT bersama petugas kebersihan.",
+      "Data ulang warga rentan (lansia, balita, disabilitas) untuk prioritas bantuan bila air naik.",
+      "Kirim imbauan siaga ke grup koordinasi warga RT."
+    ],
+    volunteer_advice: [
+      "Siagakan personel dan perahu karet di posko terdekat dari wilayah berstatus Siaga/Waspada.",
+      "Koordinasikan jalur akses dengan Ketua RT wilayah pesisir dan bantaran sungai.",
+      "Pantau pembaruan tinggi muka air BPBD setiap 10 menit."
+    ],
+    broadcast_draft: `[SIAGA DINI NEXA] ${warning.headline || 'Waspada potensi hujan dan kenaikan debit air'}. Mohon warga RT cek saluran depan rumah, amankan barang berharga, dan laporkan segera jika ada sumbatan/genangan.`,
+    processed_by: "NEXA Proactive Hydrological Engine (Fallback Lokal)",
+    generated_at: new Date().toISOString()
+  };
+  proactiveBriefCache = { signature, at: Date.now(), data: fallbackAdvisory };
+  return fallbackAdvisory;
+}

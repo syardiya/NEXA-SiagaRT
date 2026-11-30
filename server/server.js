@@ -16,7 +16,8 @@ import {
   calculateFloodPriorityScore,
   buildHumanFeedbackMemory,
   buildFineTuningDataset,
-  optimizeNgoFleetDispatch
+  optimizeNgoFleetDispatch,
+  generateProactiveFloodAdvisory
 } from './geminiService.js';
 import { generateTelegramToken, handleTelegramWebhook, sendTelegramNotification, startTelegramPolling } from './telegramService.js';
 
@@ -919,6 +920,132 @@ app.get('/api/ai/training-dataset', (req, res) => {
   });
 });
 
+// =============================================================
+// PROACTIVE PRE-FLOOD AI ADVISORY & BACKGROUND NOTIFIER
+// =============================================================
+let latestProactiveAdvisory = null;
+let lastTelegramAlert = {
+  alertLevel: 'NORMAL',
+  sentAt: 0,
+  headline: ''
+};
+const TELEGRAM_ALERT_COOLDOWN_MS = 20 * 60 * 1000;
+const LEVEL_WEIGHT = {
+  NORMAL: 0,
+  WASPADA: 1,
+  SIAGA: 2,
+  KRITIS: 3
+};
+
+async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
+  try {
+    const areas = db.get('areas') || [];
+    const bpbdPosts = db.get('bpbd_posts') || [];
+    const bmkgForecast = await getLiveWeatherForecast().catch(() => ({}));
+    const ruleAreas = evaluateAllAreas();
+
+    const advisory = await generateProactiveFloodAdvisory({
+      areas,
+      bpbdPosts,
+      bmkgForecast,
+      ruleAreas
+    });
+
+    if (advisory) {
+      latestProactiveAdvisory = {
+        ...advisory,
+        fetched_at: Date.now()
+      };
+    }
+
+    if (advisory && advisory.has_potential_risk) {
+      const currentLevel = (advisory.overall_alert_level || 'WASPADA').toUpperCase();
+      const prevLevel = (lastTelegramAlert.alertLevel || 'NORMAL').toUpperCase();
+
+      const currentWeight = LEVEL_WEIGHT[currentLevel] || 1;
+      const prevWeight = LEVEL_WEIGHT[prevLevel] || 0;
+      const now = Date.now();
+      const timeSinceLast = now - lastTelegramAlert.sentAt;
+
+      const isLevelEscalated = currentWeight > prevWeight;
+      const isCooldownElapsed = timeSinceLast >= TELEGRAM_ALERT_COOLDOWN_MS;
+      const isHeadlineChanged = advisory.headline && advisory.headline !== lastTelegramAlert.headline && timeSinceLast > 10 * 60 * 1000;
+
+      if (isLevelEscalated || isCooldownElapsed || isHeadlineChanged) {
+        console.log(`🚨 [PROAKTIF AI] Menyiarkan peringatan ${currentLevel} ke Telegram (Trigger: ${trigger}, Escalated: ${isLevelEscalated})...`);
+
+        const users = db.get('users') || [];
+        const syncedRecipients = users.filter(u => u.is_telegram_synced && (u.role === 'RT_Leader' || u.role === 'NGO' || u.role === 'Admin'));
+
+        const priorityText = advisory.priority_areas?.length > 0
+          ? `\n📍 *Wilayah Prioritas:*\n` + advisory.priority_areas.map(a => `• ${a.kelurahan}: ${a.action_focus}`).join('\n')
+          : '';
+
+        const draftText = advisory.broadcast_draft
+          ? `\n💬 *Draf Pesan Koordinasi Warga:*\n"${advisory.broadcast_draft}"`
+          : '';
+
+        const alertMessage = `⚠️ *PERINGATAN PROAKTIF NEXA SIAGART*\n` +
+          `Status: *${currentLevel}* (${advisory.processed_by || 'Sensor Hidrologi'})\n\n` +
+          `📢 *${advisory.headline}*\n\n` +
+          `${advisory.ai_summary}\n` +
+          `${priorityText}\n` +
+          `${draftText}\n\n` +
+          `ℹ️ _Segera buka dasbor web NEXA SiagaRT untuk koordinasi gotong royong pencegahan dini!_`;
+
+        if (syncedRecipients.length > 0) {
+          for (const recipient of syncedRecipients) {
+            sendTelegramNotification({
+              toUser: recipient,
+              message: alertMessage,
+              type: "PROACTIVE_ALERT"
+            });
+          }
+        } else {
+          sendTelegramNotification({
+            toUser: {
+              full_name: "Grup Siaga RT & Relawan",
+              telegram_chat_id: process.env.TELEGRAM_DEFAULT_CHAT_ID || null,
+              area_label: "DKI Jakarta"
+            },
+            message: alertMessage,
+            type: "PROACTIVE_ALERT"
+          });
+        }
+
+        lastTelegramAlert = {
+          alertLevel: currentLevel,
+          sentAt: now,
+          headline: advisory.headline || ''
+        };
+      }
+    } else {
+      if (lastTelegramAlert.alertLevel !== 'NORMAL') {
+        console.log("☀️ [PROAKTIF AI] Kondisi sensor kembali Normal (Siaga 4). Status siaga di-reset.");
+        lastTelegramAlert.alertLevel = 'NORMAL';
+      }
+    }
+
+    return advisory;
+  } catch (err) {
+    console.error("[PROAKTIF AI] Gagal menjalankan evaluasi proaktif:", err.message);
+    return null;
+  }
+}
+
+// Proactive Pre-Flood AI Brief (Berjalan otomatis dari data BPBD + BMKG + Open-Meteo meski 0 laporan)
+app.get('/api/ai/proactive-brief', async (req, res) => {
+  try {
+    if (latestProactiveAdvisory && (Date.now() - (latestProactiveAdvisory.fetched_at || 0) < 5 * 60 * 1000)) {
+      return res.json({ success: true, advisory: latestProactiveAdvisory });
+    }
+    const advisory = await checkAndBroadcastProactiveAlert('api_request');
+    res.json({ success: true, advisory: advisory || latestProactiveAdvisory });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.post('/api/evacuations', (req, res) => {
   const { rt_rw_id, water_depth_cm, has_vulnerable_people, vulnerable_details, access_isolated, affected_households, is_night } = req.body;
   const areas = db.get('areas');
@@ -1497,4 +1624,12 @@ app.listen(PORT, () => {
   
   // Start background Telegram long-polling if token configured
   startTelegramPolling();
+
+  // Jalankan background interval evaluasi proaktif (tiap 10 menit)
+  setTimeout(() => {
+    checkAndBroadcastProactiveAlert('server_startup');
+  }, 4000);
+  setInterval(() => {
+    checkAndBroadcastProactiveAlert('interval');
+  }, 10 * 60 * 1000);
 });

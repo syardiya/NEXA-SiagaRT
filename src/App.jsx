@@ -43,6 +43,7 @@ export default function App() {
   const [isHowToModalOpen, setIsHowToModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [aboutTab, setAboutTab] = useState('peran'); // 'peran' | 'bobot' | 'alur'
+  const [proactiveAdvisory, setProactiveAdvisory] = useState(null);
 
   const [loggedInUser, setLoggedInUser] = useState(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
@@ -155,7 +156,8 @@ export default function App() {
         tgRes, 
         statsRes,
         botInfoRes,
-        usersRes
+        usersRes,
+        proactiveRes
       ] = await Promise.all([
         fetch('/api/areas').then(r => r.json()),
         fetch(shouldFetchVerified ? '/api/reports/verified' : '/api/reports/public', { headers: authHeaders }).then(r => r.json()),
@@ -167,7 +169,8 @@ export default function App() {
         fetch('/api/telegram/messages', { headers: authHeaders }).then(r => r.json()).catch(() => ({ messages: [] })),
         fetch('/api/stats').then(r => r.json()),
         fetch('/api/telegram/info').then(r => r.json()).catch(() => ({ bot_username: 'NexaSiagaBot' })),
-        fetch('/api/auth/users', { headers: authHeaders }).then(r => r.json()).catch(() => ({ users: [] }))
+        fetch('/api/auth/users', { headers: authHeaders }).then(r => r.json()).catch(() => ({ users: [] })),
+        fetch('/api/ai/proactive-brief').then(r => r.json()).catch(() => ({ success: false }))
       ]);
 
       if (areasRes.success) setAreas(areasRes.areas);
@@ -181,6 +184,7 @@ export default function App() {
       if (statsRes.success) setStats(statsRes.metrics);
       if (botInfoRes?.bot_username) setBotUsername(botInfoRes.bot_username);
       if (usersRes?.users) setUsers(usersRes.users);
+      if (proactiveRes?.success) setProactiveAdvisory(proactiveRes.advisory);
     } catch (err) {
       console.error("Error fetching NEXA data:", err);
     } finally {
@@ -485,6 +489,63 @@ export default function App() {
               </div>
             </div>
 
+            {/* ANALISIS & REKOMENDASI PROAKTIF AI (BERJALAN OTOMATIS DARI DATA BPBD & BMKG MESKI 0 LAPORAN) */}
+            {proactiveAdvisory?.has_potential_risk && (
+              <div className={`bubble p-5 space-y-4 border ${
+                proactiveAdvisory.overall_alert_level === 'KRITIS' || proactiveAdvisory.overall_alert_level === 'SIAGA'
+                  ? 'border-red-200/90 bg-red-50/70'
+                  : 'border-amber-200/90 bg-amber-50/70'
+              }`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5 max-w-3xl">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${
+                        proactiveAdvisory.overall_alert_level === 'KRITIS' || proactiveAdvisory.overall_alert_level === 'SIAGA'
+                          ? 'bg-red-600 text-white border-red-700'
+                          : 'bg-amber-500 text-white border-amber-600'
+                      }`}>
+                        SIAGA DINI AI: {proactiveAdvisory.overall_alert_level}
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-600 bg-white/90 px-2.5 py-0.5 rounded-full border border-slate-200/80 shadow-xs">
+                        {proactiveAdvisory.processed_by}
+                      </span>
+                    </div>
+                    <h3 className="text-base md:text-lg font-extrabold text-slate-900 leading-snug">
+                      {proactiveAdvisory.headline}
+                    </h3>
+                    <p className="text-xs md:text-sm text-slate-700 leading-relaxed">
+                      {proactiveAdvisory.ai_summary}
+                    </p>
+                  </div>
+                </div>
+
+                {proactiveAdvisory.priority_areas?.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                    {proactiveAdvisory.priority_areas.map((pa, idx) => (
+                      <div key={idx} className="bg-white/90 backdrop-blur-sm p-3.5 rounded-2xl border border-amber-100/90 shadow-xs space-y-1">
+                        <strong className="text-slate-900 block font-extrabold">📍 {pa.kelurahan}</strong>
+                        <span className="text-slate-600 block">{pa.risk_reason}</span>
+                        <span className="text-blue-900 font-bold block pt-0.5">Aksi: {pa.action_focus}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {proactiveAdvisory.citizen_advice?.length > 0 && (
+                  <div className="bg-white/85 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 text-xs space-y-1.5 shadow-xs">
+                    <strong className="text-slate-900 block font-extrabold">
+                      Saran Kesiapsiagaan Warga (Sebelum Hujan / Banjir):
+                    </strong>
+                    <ul className="space-y-1 text-slate-700">
+                      {proactiveAdvisory.citizen_advice.map((tip, i) => (
+                        <li key={i}>• {tip}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* BAGIAN UTAMA 1: PETA BENCANA & TITIK LAPORAN */}
             <div className="bubble p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -640,6 +701,7 @@ export default function App() {
               tasks={tasks}
               areas={areas}
               users={users}
+              proactiveAdvisory={proactiveAdvisory}
               loggedInUser={loggedInUser}
               onVerifyReport={handleVerifyReport}
               onCreateTask={handleCreateTask}
@@ -664,6 +726,7 @@ export default function App() {
               areas={areas}
               users={users}
               stats={stats}
+              proactiveAdvisory={proactiveAdvisory}
               loggedInUser={loggedInUser}
               onOpenTelegram={loggedInUser ? () => setIsTelegramModalOpen(true) : undefined}
               onVerifyReport={handleVerifyReport}
