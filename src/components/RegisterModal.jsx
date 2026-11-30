@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { UserPlus, Shield, HeartHandshake, X, CheckCircle2, ArrowRight } from 'lucide-react';
+import { UserPlus, Shield, HeartHandshake, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 
 export default function RegisterModal({ isOpen, onClose, areas = [], onRegistered }) {
-  const [activeTab, setActiveTab] = useState('VOLUNTEER'); // Default ke Relawan agar warga mudah bergabung
+  const [activeTab, setActiveTab] = useState('VOLUNTEER');
   const [loading, setLoading] = useState(false);
   const [successData, setSuccessData] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // RT Form
   const [rtName, setRtName] = useState('');
@@ -26,8 +27,15 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
 
   if (!isOpen) return null;
 
+  const handleCloseModal = () => {
+    setSuccessData(null);
+    setErrorMsg('');
+    onClose();
+  };
+
   const handleRegisterRT = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
     setLoading(true);
 
     try {
@@ -47,20 +55,21 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
       });
 
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setSuccessData({
           type: 'RT',
           user: data.user,
-          authToken: data.token,
-          title: `Ketua ${data.area.rt_code} ${data.area.rw_code} ${data.area.kelurahan} Berhasil Terdaftar!`,
-          token: data.user.telegram_subscribe_token,
-          message: "Akun dan wilayah RT Anda sudah aktif. Klik tombol di bawah untuk langsung masuk ke Pusat Komando RT/RW."
+          authToken: data.token || null,
+          submittedPin: rtPin,
+          title: `Pengajuan Ketua ${data.area.rt_code} ${data.area.rw_code} ${data.area.kelurahan} Terkirim!`,
+          message:
+            'Data pendaftaran pengurus RT Anda telah disimpan dengan status MENUNGGU PERSETUJUAN (ACC) ADMIN. Akun baru dapat digunakan untuk Login ke Pusat Komando RT/RW setelah disetujui oleh Admin.'
         });
       } else {
-        alert(data.error || "Gagal mendaftarkan RT.");
+        setErrorMsg(data.error || 'Gagal mendaftarkan pengurus RT.');
       }
     } catch (err) {
-      alert(err.message);
+      setErrorMsg(err.message || 'Terjadi kesalahan jaringan.');
     } finally {
       setLoading(false);
     }
@@ -68,6 +77,7 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
 
   const handleRegisterVolunteer = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
     setLoading(true);
 
     try {
@@ -85,36 +95,38 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
       });
 
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setSuccessData({
           type: 'VOLUNTEER',
           user: data.user,
-          authToken: data.token,
-          title: `Selamat Bergabung sebagai Relawan, ${data.user.full_name}!`,
-          token: null,
-          message: "Akun Relawan Anda sudah aktif dan tersimpan di database. Klik tombol di bawah untuk langsung membuka Halaman Portal Relawan (melihat tugas RT & menindaklanjuti bantuan banjir)."
+          authToken: data.token || null,
+          submittedPin: volPin,
+          title: `Pengajuan Relawan Atas Nama ${data.user.full_name} Terkirim!`,
+          message:
+            'Pendaftaran akun Relawan Anda telah tersimpan di sistem dengan status MENUNGGU PERSETUJUAN (ACC) ADMIN. Setelah di-ACC oleh Admin, Anda dapat langsung Login menggunakan Nomor HP dan PIN di bawah ini.'
         });
       } else {
-        alert(data.error || "Gagal mendaftar.");
+        setErrorMsg(data.error || 'Gagal mengirim pendaftaran relawan.');
       }
     } catch (err) {
-      alert(err.message);
+      setErrorMsg(err.message || 'Terjadi kesalahan jaringan.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleEnterPortal = () => {
+  const handleFinishRegistration = () => {
     if (successData && onRegistered) {
       onRegistered(successData.user, successData.authToken);
     }
     setSuccessData(null);
+    setErrorMsg('');
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] overflow-y-auto">
+      <div className="bubble relative w-full max-w-lg bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-blue-100">
@@ -124,94 +136,112 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
             </div>
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-extrabold text-blue-950">Pendaftaran Relawan & Pengurus RT</h3>
-              <p className="text-xs text-slate-600">Daftar untuk ikut membantu tindakan lapangan & membuka halaman Relawan</p>
+              <p className="text-xs text-slate-600">Pengajuan akun pengurus diverifikasi (ACC) oleh Admin demi keamanan</p>
             </div>
           </div>
-          <button onClick={onClose} className="bubble-sm min-h-[38px] min-w-[38px] shrink-0 px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer">
+          <button
+            onClick={handleCloseModal}
+            className="bubble-sm min-h-[38px] min-w-[38px] shrink-0 px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer"
+          >
             ✕
           </button>
         </div>
 
         {successData ? (
-          <div className="py-6 space-y-4 text-center">
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <h4 className="text-lg font-extrabold text-slate-900">{successData.title}</h4>
-            <p className="text-xs md:text-sm text-slate-700 max-w-md mx-auto leading-relaxed">{successData.message}</p>
-
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-left space-y-1">
-              <span className="text-slate-600 font-bold block">Informasi Login Anda (Untuk Masuk Kembali Nanti):</span>
-              <div>Nomor HP: <strong className="text-slate-900">{successData.user?.phone_number}</strong></div>
-              <div>PIN Akses: <strong className="text-blue-700 font-mono">{volPin || rtPin || '1234'}</strong></div>
+          <div className="py-5 space-y-4 text-center">
+            <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-700 border-2 border-amber-300 flex items-center justify-center mx-auto">
+              <Clock className="w-7 h-7" />
             </div>
 
-            {successData.token && (
-              <div className="bg-blue-50 p-3.5 rounded-xl border border-blue-200 text-xs text-left space-y-1">
-                <span className="text-slate-600 font-bold block">Token NEXA Bot RT Anda:</span>
-                <span className="font-mono font-extrabold text-blue-900 text-sm block">{successData.token}</span>
-              </div>
-            )}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>STATUS AKUN: MENUNGGU PERSETUJUAN (ACC) ADMIN</span>
+            </div>
+
+            <h4 className="text-base sm:text-lg font-extrabold text-blue-950 leading-snug">
+              {successData.title}
+            </h4>
+            <p className="text-xs md:text-sm text-slate-700 max-w-md mx-auto leading-relaxed">
+              {successData.message}
+            </p>
+
+            <div className="bg-blue-50/70 p-4 rounded-2xl border border-blue-200 text-xs text-left space-y-1.5">
+              <span className="text-blue-950 font-extrabold block">Simpan Data Login Anda (Aktif Setelah Di-ACC Admin):</span>
+              <div>Nama Terdaftar: <strong className="text-slate-900">{successData.user?.full_name}</strong></div>
+              <div>Wilayah / Unit: <strong className="text-slate-900">{successData.user?.area_label}</strong></div>
+              <div>Nomor HP Login: <strong className="text-slate-900 font-mono">{successData.user?.phone_number}</strong></div>
+              <div>PIN Akses: <strong className="text-blue-700 font-mono">{successData.submittedPin || '1234'}</strong></div>
+            </div>
 
             <button
-              onClick={handleEnterPortal}
-              className="mt-4 w-full py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+              type="button"
+              onClick={handleFinishRegistration}
+              className="bubble-sm mt-2 w-full min-h-[46px] py-3 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>
-                {successData.type === 'VOLUNTEER'
-                  ? 'Langsung Masuk ke Halaman Portal Relawan'
-                  : 'Langsung Masuk ke Pusat Komando RT/RW'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Mengerti & Tutup</span>
             </button>
           </div>
         ) : (
           <div className="py-4 space-y-4">
             {/* Tab Selection */}
-            <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-2 gap-2 bg-blue-50/70 p-1.5 rounded-2xl border border-blue-100">
               <button
                 type="button"
-                onClick={() => setActiveTab('VOLUNTEER')}
-                className={`py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                onClick={() => {
+                  setActiveTab('VOLUNTEER');
+                  setErrorMsg('');
+                }}
+                className={`bubble-sm min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'VOLUNTEER'
                     ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-900'
+                    : 'text-slate-700 hover:bg-white/80'
                 }`}
               >
-                <HeartHandshake className="w-4 h-4" />
+                <HeartHandshake className="w-4 h-4 shrink-0" />
                 <span>Daftar Jadi Relawan</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('RT')}
-                className={`py-2.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                onClick={() => {
+                  setActiveTab('RT');
+                  setErrorMsg('');
+                }}
+                className={`bubble-sm min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                   activeTab === 'RT'
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-900'
+                    : 'text-slate-700 hover:bg-white/80'
                 }`}
               >
-                <Shield className="w-4 h-4" />
+                <Shield className="w-4 h-4 shrink-0" />
                 <span>Daftar Ketua RT Baru</span>
               </button>
             </div>
 
+            {errorMsg && (
+              <div className="flex items-start gap-2 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs font-bold">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             {/* TAB 1: DAFTAR RELAWAN / NGO */}
             {activeTab === 'VOLUNTEER' && (
-              <form onSubmit={handleRegisterVolunteer} className="space-y-3 text-xs md:text-sm">
-                <div className="bg-rose-50 p-3 rounded-xl border border-rose-200 text-xs text-rose-950 font-medium">
-                  Setelah mendaftar, Anda akan <strong>langsung masuk ke Halaman Portal Relawan</strong> untuk melihat tugas pembersihan dari RT/RW (Fase PREVENT) serta membantu warga terdampak banjir (Fase RESPOND).
+              <form onSubmit={handleRegisterVolunteer} className="space-y-3.5 text-xs md:text-sm">
+                <div className="bg-amber-50/90 p-3 rounded-2xl border border-amber-200 text-xs text-amber-950 font-medium leading-relaxed">
+                  <strong>Catatan Verifikasi:</strong> Pendaftaran Relawan baru akan masuk ke antrean <strong>Menunggu ACC Admin</strong> terlebih dahulu sebelum akun dapat digunakan untuk Login ke Portal Relawan.
                 </div>
 
                 <div>
-                  <label className="text-slate-800 font-bold block mb-1">Peran Relawan:</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <label className="text-slate-800 font-bold block mb-1.5">Peran Relawan:</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setVolRole('Resident')}
-                      className={`p-2.5 rounded-xl border-2 text-xs font-bold ${
+                      className={`bubble-sm min-h-[44px] p-2.5 rounded-2xl border-2 text-xs font-bold cursor-pointer ${
                         volRole === 'Resident'
                           ? 'bg-blue-50 border-blue-600 text-blue-950'
-                          : 'bg-white border-slate-200 text-slate-700'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-blue-50/40'
                       }`}
                     >
                       Relawan Warga Lingkungan
@@ -219,10 +249,10 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                     <button
                       type="button"
                       onClick={() => setVolRole('NGO')}
-                      className={`p-2.5 rounded-xl border-2 text-xs font-bold ${
+                      className={`bubble-sm min-h-[44px] p-2.5 rounded-2xl border-2 text-xs font-bold cursor-pointer ${
                         volRole === 'NGO'
                           ? 'bg-rose-50 border-rose-600 text-rose-950'
-                          : 'bg-white border-slate-200 text-slate-700'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-rose-50/40'
                       }`}
                     >
                       Relawan Komunitas / NGO
@@ -296,20 +326,20 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-blue-100">
                   <button
                     type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl text-slate-700 bg-slate-100 hover:bg-slate-200 font-bold"
+                    onClick={handleCloseModal}
+                    className="bubble-sm min-h-[44px] px-4 py-2 rounded-2xl text-slate-700 bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-sm transition-all cursor-pointer"
+                    className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Menyimpan..." : "Daftar & Buka Halaman Relawan"}
+                    {loading ? 'Mengirim Pengajuan...' : 'Ajukan Pendaftaran Relawan'}
                   </button>
                 </div>
               </form>
@@ -317,9 +347,9 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
 
             {/* TAB 2: DAFTAR RT BARU */}
             {activeTab === 'RT' && (
-              <form onSubmit={handleRegisterRT} className="space-y-3 text-xs md:text-sm">
-                <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-xs text-emerald-950 font-medium">
-                  Pendaftaran untuk <strong>Ketua RT yang wilayahnya belum terdaftar</strong>. Sistem otomatis membuat titik wilayah dan akun pengurus RT Anda.
+              <form onSubmit={handleRegisterRT} className="space-y-3.5 text-xs md:text-sm">
+                <div className="bg-emerald-50/90 p-3 rounded-2xl border border-emerald-200 text-xs text-emerald-950 font-medium leading-relaxed">
+                  Pendaftaran untuk <strong>Ketua RT yang wilayahnya belum terdaftar</strong>. Pengajuan akan berstatus <strong>Menunggu ACC Admin</strong> sebelum akun dapat digunakan untuk Login ke Pusat Komando RT/RW.
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -335,7 +365,7 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                     />
                   </div>
                   <div>
-                    <label className="text-slate-800 font-bold block mb-1">Nomor WhatsApp / HP:</label>
+                    <label className="text-slate-800 font-bold block mb-1">Nomor WhatsApp / HP (Untuk Login):</label>
                     <input
                       type="text"
                       required
@@ -347,7 +377,7 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="text-slate-800 font-bold block mb-1">Nomor RT:</label>
                     <input
@@ -382,7 +412,7 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="text-slate-800 font-bold block mb-1">Kelurahan:</label>
                     <input
@@ -420,20 +450,20 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-blue-100">
                   <button
                     type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl text-slate-700 bg-slate-100 hover:bg-slate-200 font-bold"
+                    onClick={handleCloseModal}
+                    className="bubble-sm min-h-[44px] px-4 py-2 rounded-2xl text-slate-700 bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition-all cursor-pointer"
+                    className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white font-bold shadow-sm disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Mendaftarkan..." : "Daftarkan RT & Buka Komando"}
+                    {loading ? 'Mengirim Pengajuan...' : 'Ajukan Pendaftaran RT'}
                   </button>
                 </div>
               </form>

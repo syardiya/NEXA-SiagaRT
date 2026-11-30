@@ -67,6 +67,9 @@ export default function App() {
       showToast(`Selamat datang di Pusat Komando RT/RW, ${user.full_name}!`);
     } else if (user.role === 'NGO' || user.role === 'Resident') {
       setCurrentRole('NGO');
+      if (user.telegram_subscribe_token) {
+        setActiveTelegramToken(user.telegram_subscribe_token);
+      }
       showToast(`Selamat datang di Halaman Portal Relawan, ${user.full_name}!`);
     } else if (user.role === 'Admin') {
       setCurrentRole('ADMIN');
@@ -980,7 +983,12 @@ export default function App() {
         onClose={() => setIsRegisterModalOpen(false)}
         areas={areas}
         onRegistered={(newUser, token) => {
-          handleLoginSuccess(newUser, token);
+          if (newUser && token) {
+            handleLoginSuccess(newUser, token);
+          } else {
+            showToast("Pengajuan akun tersimpan! Menunggu persetujuan (ACC) Admin sebelum dapat Login.");
+            fetchData();
+          }
         }}
       />
 

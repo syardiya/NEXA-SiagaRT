@@ -250,10 +250,15 @@ class Database {
         }));
       }
 
-      // 2. Users
-      const usersRes = await pgPool.query(`SELECT * FROM users`);
+      // 2. Users (Pastikan kolom approval_status tersedia di cloud PostgreSQL)
+      await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(32) DEFAULT 'Approved'`).catch(() => {});
+      const usersRes = await pgPool.query(`SELECT * FROM users ORDER BY created_at DESC NULLS LAST`);
       if (usersRes.rows.length > 0) {
-        this.data.users = usersRes.rows;
+        this.data.users = usersRes.rows.map(u => ({
+          ...u,
+          pin: u.pin || u.password_hash || '1234',
+          approval_status: u.approval_status || 'Approved'
+        }));
       }
 
       // 3. Hazard Reports (Always sync exact state from cloud, including 0 rows)
@@ -344,7 +349,41 @@ class Database {
   async persistInsertToPostgres(table, item) {
     if (!pgPool) return;
 
-    if (table === 'reports') {
+    if (table === 'areas') {
+      const centerLat = item.geom_center?.lat || -6.2200;
+      const centerLng = item.geom_center?.lng || 106.8500;
+      const poly = Array.isArray(item.geom_polygon) && item.geom_polygon.length >= 3
+        ? item.geom_polygon
+        : [
+            [centerLat + 0.0015, centerLng - 0.0015],
+            [centerLat + 0.0015, centerLng + 0.0015],
+            [centerLat - 0.0015, centerLng + 0.0015],
+            [centerLat - 0.0015, centerLng - 0.0015]
+          ];
+      const ring = [...poly, poly[0]].map(([lat, lng]) => `${lng} ${lat}`).join(', ');
+      await pgPool.query(`
+        INSERT INTO rt_rw_areas (
+          id, kelurahan, kecamatan, kota, rw_code, rt_code, monitoring_post, geom_center, geom_polygon
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7,
+          ST_SetSRID(ST_MakePoint($8, $9), 4326),
+          ST_SetSRID(ST_GeomFromText($10), 4326)
+        )
+        ON CONFLICT (id) DO NOTHING
+      `, [
+        item.id,
+        item.kelurahan,
+        item.kecamatan || 'DKI Jakarta',
+        item.kota || 'Jakarta Timur',
+        item.rw_code,
+        item.rt_code,
+        item.monitoring_post || 'Pos Pantau Manggarai',
+        centerLng,
+        centerLat,
+        `POLYGON((${ring}))`
+      ]);
+      console.log(`[POSTGRES] Wilayah ${item.kelurahan} (${item.rt_code}) berhasil tersimpan di cloud Supabase!`);
+    } else if (table === 'reports') {
       const lat = item.exact_location?.lat || -6.2088;
       const lng = item.exact_location?.lng || 106.8456;
       await pgPool.query(`
@@ -408,15 +447,17 @@ class Database {
       ]);
       console.log(`[POSTGRES] Log Evakuasi ${item.id} berhasil tersimpan di cloud Supabase!`);
     } else if (table === 'users') {
+      await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(32) DEFAULT 'Approved'`).catch(() => {});
       await pgPool.query(`
         INSERT INTO users (
           id, full_name, role, phone_number, telegram_chat_id, telegram_subscribe_token,
-          rt_rw_id, area_label, is_telegram_synced, password_hash, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          rt_rw_id, area_label, is_telegram_synced, password_hash, approval_status, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (id) DO UPDATE SET
           full_name = EXCLUDED.full_name,
           phone_number = EXCLUDED.phone_number,
-          area_label = EXCLUDED.area_label
+          area_label = EXCLUDED.area_label,
+          approval_status = EXCLUDED.approval_status
       `, [
         item.id,
         item.full_name,
@@ -428,9 +469,10 @@ class Database {
         item.area_label || 'Relawan Warga',
         item.is_telegram_synced ?? false,
         item.pin || '1234',
+        item.approval_status || 'Approved',
         item.created_at || new Date().toISOString()
       ]);
-      console.log(`[POSTGRES] Akun Pengguna/Relawan ${item.full_name} berhasil tersimpan di cloud Supabase!`);
+      console.log(`[POSTGRES] Akun Pengguna/Relawan ${item.full_name} (${item.approval_status || 'Approved'}) berhasil tersimpan di cloud Supabase!`);
     } else if (table === 'telegram_messages') {
       await pgPool.query(`
         INSERT INTO telegram_messages (id, recipient_name, chat_id, area_label, message_type, message_content, created_at)
@@ -513,13 +555,14 @@ class Database {
       const values = [id];
       let idx = 2;
       for (const [key, val] of Object.entries(patch)) {
-        if (['telegram_chat_id', 'is_telegram_synced', 'telegram_subscribe_token'].includes(key)) {
+        if (['telegram_chat_id', 'is_telegram_synced', 'telegram_subscribe_token', 'approval_status'].includes(key)) {
           fields.push(`${key} = $${idx}`);
           values.push(val);
           idx++;
         }
       }
       if (fields.length > 0) {
+        await pgPool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(32) DEFAULT 'Approved'`).catch(() => {});
         await pgPool.query(`UPDATE users SET ${fields.join(', ')} WHERE id = $1`, values);
       }
     }

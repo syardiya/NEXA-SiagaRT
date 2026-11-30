@@ -221,12 +221,14 @@ app.post('/api/auth/login', loginLimiter, (req, res) => {
   const users = db.get('users');
   const cleanId = String(identifier).replace(/[\s-]/g, '').toLowerCase();
 
-  const user = users.find(u => {
-    const userPhoneClean = (u.phone_number || '').replace(/[\s-]/g, '').toLowerCase();
-    const userIdClean = (u.id || '').toLowerCase();
-    const userNameClean = (u.full_name || '').toLowerCase();
-    return userPhoneClean === cleanId || userIdClean === cleanId || userNameClean.includes(cleanId);
-  });
+  // Prioritaskan kecocokan persis Nomor HP atau ID sebelum kecocokan nama
+  const user =
+    users.find(u => {
+      const userPhoneClean = (u.phone_number || '').replace(/[\s-]/g, '').toLowerCase();
+      const userIdClean = (u.id || '').toLowerCase();
+      return userPhoneClean === cleanId || userIdClean === cleanId;
+    }) ||
+    users.find(u => (u.full_name || '').toLowerCase().includes(cleanId));
 
   if (!user) {
     return res.status(401).json({
@@ -235,12 +237,29 @@ app.post('/api/auth/login', loginLimiter, (req, res) => {
     });
   }
 
-  // Verifikasi PIN (Default 1234 untuk demo/inisialisasi)
-  const expectedPin = user.pin || '1234';
+  // Verifikasi PIN (Mendukung u.pin lokal maupun u.password_hash dari PostgreSQL)
+  const expectedPin = user.pin || user.password_hash || '1234';
   if (String(pin).trim() !== String(expectedPin).trim()) {
     return res.status(401).json({
       success: false,
       error: "PIN / Kata Sandi salah. Silakan coba lagi."
+    });
+  }
+
+  // Cek Status Persetujuan (ACC) Admin untuk pendaftar baru (Akun Admin & akun seed lama otomatis Approved)
+  const accountStatus = user.role === 'Admin' ? 'Approved' : (user.approval_status || 'Approved');
+  if (accountStatus === 'Pending') {
+    return res.status(403).json({
+      success: false,
+      account_status: 'Pending',
+      error: "Akun Anda masih berstatus MENUNGGU PERSETUJUAN (ACC) ADMIN. Silakan tunggu konfirmasi persetujuan dari Admin sebelum dapat masuk ke dasbor."
+    });
+  }
+  if (accountStatus === 'Rejected') {
+    return res.status(403).json({
+      success: false,
+      account_status: 'Rejected',
+      error: "Pengajuan pendaftaran akun Anda DITOLAK oleh Admin. Silakan hubungi pengelola sistem atau ajukan ulang dengan data yang valid."
     });
   }
 
@@ -252,6 +271,7 @@ app.post('/api/auth/login', loginLimiter, (req, res) => {
     phone_number: user.phone_number,
     rt_rw_id: user.rt_rw_id,
     area_label: user.area_label,
+    approval_status: accountStatus,
     is_telegram_synced: user.is_telegram_synced,
     telegram_subscribe_token: user.telegram_subscribe_token
   };
@@ -267,24 +287,61 @@ app.post('/api/auth/login', loginLimiter, (req, res) => {
 // Daftar pengguna stakeholder & relawan: Dilindungi requireAuth demi UU PDP
 app.get('/api/auth/users', requireAuth(['RT_Leader', 'NGO', 'Resident', 'Admin']), (req, res) => {
   const users = db.get('users');
-  const safeUsers = users.map(u => ({
+  const isAdmin = req.user?.role === 'Admin';
+
+  const visibleUsers = isAdmin
+    ? [...users].sort((a, b) => {
+        const rank = (s) => (s === 'Pending' ? 0 : s === 'Rejected' ? 2 : 1);
+        return rank(a.approval_status || 'Approved') - rank(b.approval_status || 'Approved');
+      })
+    : users.filter(u => (u.approval_status || 'Approved') === 'Approved');
+
+  const safeUsers = visibleUsers.map(u => ({
     id: u.id,
     full_name: u.full_name,
     role: u.role,
     area_label: u.area_label,
     rt_rw_id: u.rt_rw_id,
+    approval_status: u.role === 'Admin' ? 'Approved' : (u.approval_status || 'Approved'),
     is_telegram_synced: u.is_telegram_synced,
-    phone_number: u.phone_number
+    telegram_chat_id: isAdmin ? u.telegram_chat_id : undefined,
+    phone_number: u.phone_number,
+    created_at: u.created_at || null
   }));
   res.json({ success: true, users: safeUsers });
 });
 
-// Pendaftaran Ketua RT Baru (Wilayah belum terdaftar)
+// Pendaftaran Ketua RT Baru (Tersimpan sebagai Pending menunggu ACC Admin)
 app.post('/api/auth/register-rt', (req, res) => {
   const { full_name, phone_number, pin, kelurahan, kecamatan, kota, rw_code, rt_code, lat, lng } = req.body;
 
   if (!full_name || !kelurahan || !rt_code || !rw_code) {
     return res.status(400).json({ success: false, error: "Nama, Kelurahan, RT, dan RW wajib diisi." });
+  }
+  if (!phone_number || String(phone_number).trim().length < 6) {
+    return res.status(400).json({ success: false, error: "Nomor HP / WhatsApp wajib diisi dengan benar untuk keperluan login." });
+  }
+
+  const cleanPhone = String(phone_number).replace(/[\s-]/g, '').toLowerCase();
+  const existingUser = db.get('users').find(
+    u => (u.phone_number || '').replace(/[\s-]/g, '').toLowerCase() === cleanPhone
+  );
+  if (existingUser) {
+    const st = existingUser.approval_status || 'Approved';
+    if (st === 'Pending') {
+      return res.status(400).json({
+        success: false,
+        error: "Nomor HP ini sudah didaftarkan dan sedang menunggu persetujuan (ACC) dari Admin."
+      });
+    }
+    if (st === 'Approved') {
+      return res.status(400).json({
+        success: false,
+        error: "Nomor HP ini sudah terdaftar dan aktif. Silakan langsung gunakan menu Login."
+      });
+    }
+    // Jika sebelumnya Rejected, hapus entri lama agar bisa mengajukan ulang
+    db.delete('users', existingUser.id);
   }
 
   const cleanRT = rt_code.toUpperCase().startsWith('RT') ? rt_code.toUpperCase() : `RT ${rt_code}`;
@@ -323,10 +380,11 @@ app.post('/api/auth/register-rt', (req, res) => {
 
   const newUser = {
     id: `user-rt-${Date.now()}`,
-    full_name,
+    full_name: String(full_name).trim(),
     role: "RT_Leader",
-    phone_number: phone_number || "0812-xxxx-xxxx",
+    phone_number: String(phone_number).trim(),
     pin: String(pin || '1234').trim(),
+    approval_status: "Pending",
     telegram_chat_id: null,
     telegram_subscribe_token: token,
     rt_rw_id: area.id,
@@ -336,23 +394,58 @@ app.post('/api/auth/register-rt', (req, res) => {
   };
 
   db.insert('users', newUser);
-  const authToken = generateAuthToken(newUser);
+
+  // Jangan kirim token login maupun token bot sebelum di-ACC Admin
+  const pendingPublicUser = {
+    id: newUser.id,
+    full_name: newUser.full_name,
+    role: newUser.role,
+    phone_number: newUser.phone_number,
+    rt_rw_id: newUser.rt_rw_id,
+    area_label: newUser.area_label,
+    approval_status: "Pending"
+  };
 
   res.status(201).json({
     success: true,
-    user: newUser,
-    token: authToken,
+    pending_approval: true,
+    user: pendingPublicUser,
+    token: null,
     area,
-    message: `Ketua ${cleanRT} ${kelurahan} berhasil didaftarkan!`
+    message: `Pendaftaran Ketua ${cleanRT} ${kelurahan} berhasil dikirim dan menunggu persetujuan (ACC) Admin.`
   });
 });
 
-// Pendaftaran Relawan Warga (Volunteer) / NGO
+// Pendaftaran Relawan Warga (Volunteer) / NGO (Tersimpan sebagai Pending menunggu ACC Admin)
 app.post('/api/auth/register-volunteer', (req, res) => {
   const { full_name, phone_number, pin, role, rt_rw_id, organization_name, notes } = req.body;
 
   if (!full_name) {
     return res.status(400).json({ success: false, error: "Nama lengkap wajib diisi." });
+  }
+  if (!phone_number || String(phone_number).trim().length < 6) {
+    return res.status(400).json({ success: false, error: "Nomor HP / WhatsApp wajib diisi dengan benar untuk keperluan login." });
+  }
+
+  const cleanPhone = String(phone_number).replace(/[\s-]/g, '').toLowerCase();
+  const existingUser = db.get('users').find(
+    u => (u.phone_number || '').replace(/[\s-]/g, '').toLowerCase() === cleanPhone
+  );
+  if (existingUser) {
+    const st = existingUser.approval_status || 'Approved';
+    if (st === 'Pending') {
+      return res.status(400).json({
+        success: false,
+        error: "Nomor HP ini sudah didaftarkan dan sedang menunggu persetujuan (ACC) dari Admin."
+      });
+    }
+    if (st === 'Approved') {
+      return res.status(400).json({
+        success: false,
+        error: "Nomor HP ini sudah terdaftar dan aktif. Silakan langsung gunakan menu Login."
+      });
+    }
+    db.delete('users', existingUser.id);
   }
 
   const areas = db.get('areas');
@@ -360,10 +453,11 @@ app.post('/api/auth/register-volunteer', (req, res) => {
 
   const newUser = {
     id: `user-${(role || 'resident').toLowerCase()}-${Date.now()}`,
-    full_name: organization_name ? `${full_name} (${organization_name})` : full_name,
+    full_name: organization_name ? `${String(full_name).trim()} (${String(organization_name).trim()})` : String(full_name).trim(),
     role: role || "Resident", // 'Resident' (Relawan Warga) atau 'NGO' (Relawan Organisasi)
-    phone_number: phone_number || "0812-xxxx-xxxx",
+    phone_number: String(phone_number).trim(),
     pin: String(pin || '1234').trim(),
+    approval_status: "Pending",
     telegram_chat_id: null,
     telegram_subscribe_token: null,
     rt_rw_id: matchedArea ? matchedArea.id : null,
@@ -373,13 +467,23 @@ app.post('/api/auth/register-volunteer', (req, res) => {
   };
 
   db.insert('users', newUser);
-  const authToken = generateAuthToken(newUser);
+
+  const pendingPublicUser = {
+    id: newUser.id,
+    full_name: newUser.full_name,
+    role: newUser.role,
+    phone_number: newUser.phone_number,
+    rt_rw_id: newUser.rt_rw_id,
+    area_label: newUser.area_label,
+    approval_status: "Pending"
+  };
 
   res.status(201).json({
     success: true,
-    user: newUser,
-    token: authToken,
-    message: "Pendaftaran relawan berhasil!"
+    pending_approval: true,
+    user: pendingPublicUser,
+    token: null,
+    message: "Pendaftaran relawan berhasil dikirim dan menunggu persetujuan (ACC) Admin."
   });
 });
 
@@ -1194,8 +1298,10 @@ app.get('/api/stats', (req, res) => {
   const completedTasks = tasks.filter(t => t.status === 'Completed').length;
   const activeTasks = tasks.filter(t => t.status === 'In_Progress').length;
   const verifiedReports = reports.filter(r => r.status === 'Verified' || r.status === 'Task_Created' || r.status === 'Closed').length;
-  const registeredVolunteersCount = users.filter(u => u.role === 'NGO' || u.role === 'Resident').length;
-  const registeredNgoUnitsCount = users.filter(u => u.role === 'NGO').length;
+  const approvedUsers = users.filter(u => (u.approval_status || 'Approved') === 'Approved');
+  const pendingUsersCount = users.filter(u => u.approval_status === 'Pending').length;
+  const registeredVolunteersCount = approvedUsers.filter(u => u.role === 'NGO' || u.role === 'Resident').length;
+  const registeredNgoUnitsCount = approvedUsers.filter(u => u.role === 'NGO').length;
   const totalVolunteers = tasks.reduce((sum, t) => sum + (t.volunteers_count || 0), 0);
   const handledEvacuations = evacuations.filter(e => e.status === 'Dispatched').length;
 
@@ -1209,6 +1315,7 @@ app.get('/api/stats', (req, res) => {
       total_volunteers_mobilized: totalVolunteers,
       registered_volunteers_count: registeredVolunteersCount,
       registered_ngo_units_count: registeredNgoUnitsCount,
+      pending_users_count: pendingUsersCount,
       estimated_residents_protected: completedTasks * 320,
       sediment_cleared_meters: completedTasks * 25,
       evacuations_dispatched: handledEvacuations,
@@ -1220,6 +1327,54 @@ app.get('/api/stats', (req, res) => {
 // -------------------------------------------------------------
 // 9B. ADMIN WEB OWNER MANAGEMENT ENDPOINTS (PROTECTED BY ADMIN JWT)
 // -------------------------------------------------------------
+app.patch('/api/admin/users/:id/approval', requireAuth(['Admin']), (req, res) => {
+  const { approval_status } = req.body;
+  if (!['Approved', 'Rejected', 'Pending'].includes(approval_status)) {
+    return res.status(400).json({ success: false, error: "Status persetujuan tidak valid." });
+  }
+
+  const users = db.get('users');
+  const targetUser = users.find(u => u.id === req.params.id);
+  if (!targetUser) {
+    return res.status(404).json({ success: false, error: "Akun pengguna tidak ditemukan." });
+  }
+  if (targetUser.role === 'Admin') {
+    return res.status(400).json({ success: false, error: "Akun Administrator utama tidak dapat dinonaktifkan." });
+  }
+
+  const patch = { approval_status };
+  // Pastikan token NEXA Bot dibuat otomatis saat akun pengurus/relawan di-ACC
+  if (approval_status === 'Approved' && !targetUser.telegram_subscribe_token) {
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const prefix = targetUser.role === 'RT_Leader' ? 'RT' : 'VOL';
+    patch.telegram_subscribe_token = `TOKEN_${prefix}_${rand}`;
+  }
+
+  const updated = db.update('users', req.params.id, patch);
+  res.json({
+    success: true,
+    user: updated,
+    message:
+      approval_status === 'Approved'
+        ? `Akun ${updated.full_name} berhasil di-ACC dan sudah aktif untuk login!`
+        : approval_status === 'Rejected'
+        ? `Pendaftaran akun ${updated.full_name} telah ditolak.`
+        : `Status akun ${updated.full_name} dikembalikan ke Menunggu ACC.`
+  });
+});
+
+app.delete('/api/admin/users/:id', requireAuth(['Admin']), (req, res) => {
+  const users = db.get('users');
+  const targetUser = users.find(u => u.id === req.params.id);
+  if (!targetUser) {
+    return res.status(404).json({ success: false, error: "Akun pengguna tidak ditemukan." });
+  }
+  if (targetUser.role === 'Admin') {
+    return res.status(400).json({ success: false, error: "Akun Administrator utama tidak dapat dihapus." });
+  }
+  db.delete('users', req.params.id);
+  res.json({ success: true, message: `Akun ${targetUser.full_name} berhasil dihapus.` });
+});
 app.delete('/api/reports/:id', requireAuth(['Admin', 'RT_Leader']), (req, res) => {
   db.delete('reports', req.params.id);
   res.json({ success: true, message: "Laporan berhasil dihapus." });

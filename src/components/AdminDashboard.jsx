@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Shield, BarChart3, MapPin, AlertTriangle, CheckCircle2, Trash2,
   RefreshCw, Lock, LogOut, Users, CloudRain, Waves, Sparkles,
-  Download, ArrowLeft, Check, X, Flame, Droplets, Activity, Filter, Send
+  Download, ArrowLeft, Check, X, Flame, Droplets, Activity, Filter, Send, Clock, UserCheck
 } from 'lucide-react';
 
 export default function AdminDashboard({
@@ -249,6 +249,42 @@ export default function AdminDashboard({
     }
   };
 
+  const handleUserApproval = async (userId, approvalStatus) => {
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/approval`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ approval_status: approvalStatus })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui status akun');
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Hapus akun pengurus/relawan ini secara permanen?')) return;
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus akun');
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Jika belum login sebagai Admin, tampilkan Gerbang Login Khusus Pemilik Web (/admin)
   if (!isAdminAuthenticated) {
     return (
@@ -377,8 +413,9 @@ export default function AdminDashboard({
     ? reports
     : reports.filter((r) => r.rt_rw_id === selectedAreaFilter);
 
-  const rtLeadersList = users.filter((u) => u.role === 'RT_Leader');
-  const volunteersList = users.filter((u) => u.role === 'NGO' || u.role === 'Resident');
+  const rtLeadersList = users.filter((u) => u.role === 'RT_Leader' && (u.approval_status || 'Approved') === 'Approved');
+  const volunteersList = users.filter((u) => (u.role === 'NGO' || u.role === 'Resident') && (u.approval_status || 'Approved') === 'Approved');
+  const pendingUsersList = users.filter((u) => u.approval_status === 'Pending');
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-14">
@@ -453,6 +490,31 @@ export default function AdminDashboard({
       </header>
 
       <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
+        {/* PITA NOTIFIKASI JIKA ADA PENDAFTAR BARU MENUNGGU ACC */}
+        {pendingUsersList.length > 0 && (
+          <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm md:text-base font-extrabold text-amber-950">
+                  Ada {pendingUsersList.length} Pendaftar Akun Baru Menunggu Persetujuan (ACC) Anda!
+                </h3>
+                <p className="text-xs text-amber-900">
+                  Tinjau dan setujui pengajuan Ketua RT / Relawan baru agar akun mereka aktif untuk login dan memakai NEXA Bot.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setActiveTab('USERS')}
+              className="bubble-sm min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs cursor-pointer"
+            >
+              Tinjau & ACC Sekarang
+            </button>
+          </div>
+        )}
+
         {/* 1. KARTU RINGKASAN REAL-TIME UTAMA */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2">
@@ -526,11 +588,16 @@ export default function AdminDashboard({
             </div>
             <div className="flex flex-wrap gap-2 text-[11px] font-bold pt-1">
               <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">
-                Ketua RT: {rtLeadersList.length}
+                Ketua RT Aktif: {rtLeadersList.length}
               </span>
               <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200">
-                Relawan/NGO: {volunteersList.length}
+                Relawan/NGO Aktif: {volunteersList.length}
               </span>
+              {pendingUsersList.length > 0 && (
+                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                  Menunggu ACC: {pendingUsersList.length}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -594,7 +661,12 @@ export default function AdminDashboard({
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>5. Daftar Akun RT & Relawan ({users.length})</span>
+            <span>5. Persetujuan & Akun RT/Relawan ({users.length})</span>
+            {pendingUsersList.length > 0 && (
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-amber-400 text-slate-950 font-black">
+                {pendingUsersList.length} Pending
+              </span>
+            )}
           </button>
         </div>
 
@@ -1148,57 +1220,182 @@ export default function AdminDashboard({
           </div>
         )}
 
-        {/* TAB 5: DAFTAR AKUN PENGURUS RT & RELAWAN TERDAFTAR */}
+        {/* TAB 5: PERSETUJUAN (ACC) & DAFTAR AKUN PENGURUS RT / RELAWAN */}
         {activeTab === 'USERS' && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-            <div className="border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900">
-                Daftar Akun Pengurus RT/RW & Relawan Terdaftar ({users.length} Akun)
-              </h3>
-              <p className="text-xs text-slate-600">
-                Semua akun yang terdaftar dari formulir pendaftaran RT/Relawan tersimpan di database dan dapat dipantau di sini.
-              </p>
-            </div>
+          <div className="space-y-6">
+            {/* ANTREAN PENDAFTAR BARU MENUNGGU ACC */}
+            {pendingUsersList.length > 0 && (
+              <div className="bg-amber-50/90 border-2 border-amber-300 rounded-2xl p-6 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-5 h-5 text-amber-700 shrink-0" />
+                    <div>
+                      <h3 className="text-base md:text-lg font-extrabold text-amber-950">
+                        Antrean Pendaftar Baru — Menunggu ACC Admin ({pendingUsersList.length})
+                      </h3>
+                      <p className="text-xs text-amber-900">
+                        Klik <strong>Setujui (ACC)</strong> untuk mengaktifkan akun agar pendaftar bisa Login dan memakai NEXA Bot, atau <strong>Tolak</strong> jika tidak valid.
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs md:text-sm">
-                <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-50 text-slate-700 font-extrabold">
-                    <th className="p-3">Nama Lengkap / Unit</th>
-                    <th className="p-3">Peran</th>
-                    <th className="p-3">Nomor HP / Kontak</th>
-                    <th className="p-3">Wilayah Tugas / Domisili</th>
-                    <th className="p-3">Status Bot Telegram</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-extrabold text-slate-900">{u.full_name}</td>
-                      <td className="p-3">
-                        <span className={`px-2.5 py-0.5 rounded font-bold text-xs ${
-                          u.role === 'RT_Leader'
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : u.role === 'Admin'
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-blue-100 text-blue-900'
-                        }`}>
-                          {u.role === 'RT_Leader' ? 'Ketua RT/RW' : u.role === 'NGO' ? 'Relawan / NGO' : u.role === 'Resident' ? 'Relawan Warga' : 'Admin Pemilik Web'}
-                        </span>
-                      </td>
-                      <td className="p-3 font-mono font-bold text-slate-700">{u.phone_number}</td>
-                      <td className="p-3 text-slate-700">{u.area_label || '-'}</td>
-                      <td className="p-3">
-                        {u.is_telegram_synced ? (
-                          <span className="text-emerald-700 font-bold">✓ Terhubung ({u.telegram_chat_id})</span>
-                        ) : (
-                          <span className="text-slate-400">Belum ditautkan</span>
-                        )}
-                      </td>
-                    </tr>
+                <div className="space-y-3">
+                  {pendingUsersList.map((u) => (
+                    <div
+                      key={u.id}
+                      className="bg-white p-4 rounded-xl border border-amber-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1 text-xs md:text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-slate-900 text-sm md:text-base font-extrabold">{u.full_name}</strong>
+                          <span className={`px-2.5 py-0.5 rounded-full font-bold text-xs ${
+                            u.role === 'RT_Leader'
+                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+                              : 'bg-blue-100 text-blue-900 border border-blue-200'
+                          }`}>
+                            {u.role === 'RT_Leader' ? 'Calon Ketua RT/RW' : u.role === 'NGO' ? 'Calon Relawan NGO' : 'Calon Relawan Warga'}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-[11px]">
+                            ⏳ Menunggu ACC
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-600 flex flex-wrap gap-3">
+                          <span>Nomor HP Login: <strong className="font-mono text-slate-900">{u.phone_number}</strong></span>
+                          <span>• Wilayah / Unit: <strong className="text-slate-900">{u.area_label || '-'}</strong></span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => handleUserApproval(u.id, 'Approved')}
+                          disabled={actionLoading}
+                          className="bubble-sm min-h-[42px] flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          <UserCheck className="w-4 h-4 shrink-0" />
+                          <span>Setujui (ACC)</span>
+                        </button>
+                        <button
+                          onClick={() => handleUserApproval(u.id, 'Rejected')}
+                          disabled={actionLoading}
+                          className="bubble-sm min-h-[42px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          <X className="w-4 h-4 shrink-0" />
+                          <span>Tolak</span>
+                        </button>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </div>
+            )}
+
+            {/* TABEL SELURUH AKUN */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="border-b border-slate-200 pb-3">
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Daftar Seluruh Akun Pengurus RT/RW & Relawan ({users.length} Akun)
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Pantau status persetujuan (ACC), kontak login, wilayah tugas, status NEXA Bot, dan kelola hak akses akun kapan saja.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs md:text-sm">
+                  <thead>
+                    <tr className="border-b-2 border-slate-200 bg-slate-50 text-slate-700 font-extrabold">
+                      <th className="p-3">Nama Lengkap / Unit</th>
+                      <th className="p-3">Peran</th>
+                      <th className="p-3">Nomor HP / Kontak</th>
+                      <th className="p-3">Wilayah Tugas / Domisili</th>
+                      <th className="p-3">Status Akun</th>
+                      <th className="p-3">Status Bot Telegram</th>
+                      <th className="p-3">Aksi Admin</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {users.map((u) => {
+                      const status = u.role === 'Admin' ? 'Approved' : (u.approval_status || 'Approved');
+                      return (
+                        <tr key={u.id} className="hover:bg-slate-50">
+                          <td className="p-3 font-extrabold text-slate-900">{u.full_name}</td>
+                          <td className="p-3">
+                            <span className={`px-2.5 py-0.5 rounded font-bold text-xs ${
+                              u.role === 'RT_Leader'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : u.role === 'Admin'
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-blue-100 text-blue-900'
+                            }`}>
+                              {u.role === 'RT_Leader' ? 'Ketua RT/RW' : u.role === 'NGO' ? 'Relawan / NGO' : u.role === 'Resident' ? 'Relawan Warga' : 'Admin Pemilik Web'}
+                            </span>
+                          </td>
+                          <td className="p-3 font-mono font-bold text-slate-700">{u.phone_number}</td>
+                          <td className="p-3 text-slate-700">{u.area_label || '-'}</td>
+                          <td className="p-3">
+                            {status === 'Pending' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-xs">
+                                ⏳ Menunggu ACC
+                              </span>
+                            ) : status === 'Rejected' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300 font-extrabold text-xs">
+                                ✕ Ditolak
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold text-xs">
+                                ✓ Aktif (Di-ACC)
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            {status !== 'Approved' ? (
+                              <span className="text-slate-400 italic">Menunggu ACC</span>
+                            ) : u.is_telegram_synced ? (
+                              <span className="text-emerald-700 font-bold">✓ Terhubung ({u.telegram_chat_id})</span>
+                            ) : (
+                              <span className="text-slate-500">Siap ditautkan</span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            {u.role === 'Admin' ? (
+                              <span className="text-xs text-slate-400 font-semibold">Akun Utama</span>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {status !== 'Approved' && (
+                                  <button
+                                    onClick={() => handleUserApproval(u.id, 'Approved')}
+                                    disabled={actionLoading}
+                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    ✓ ACC
+                                  </button>
+                                )}
+                                {status !== 'Rejected' && (
+                                  <button
+                                    onClick={() => handleUserApproval(u.id, 'Rejected')}
+                                    disabled={actionLoading}
+                                    className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    ✕ Tolak
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => handleDeleteUser(u.id)}
+                                  disabled={actionLoading}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-xs cursor-pointer"
+                                >
+                                  Hapus
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

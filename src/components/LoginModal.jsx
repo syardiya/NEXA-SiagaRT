@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, X, KeyRound, CheckCircle2, ArrowRight, Phone, Sparkles } from 'lucide-react';
+import { Lock, KeyRound, ArrowRight, Phone, Sparkles, Clock, XCircle } from 'lucide-react';
 
 export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
   const [selectedRole, setSelectedRole] = useState('RT_LEADER');
@@ -7,6 +7,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
   const [pinCode, setPinCode] = useState('1234');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [accountStatus, setAccountStatus] = useState(null); // null | 'Pending' | 'Rejected'
 
   if (!isOpen) return null;
 
@@ -22,11 +23,13 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
     setIdentifier(acc.id);
     setPinCode('1234');
     setErrorMsg('');
+    setAccountStatus(null);
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+    setAccountStatus(null);
     setIsLoading(true);
 
     try {
@@ -42,7 +45,10 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Gagal masuk. Periksa nomor HP dan PIN.");
+        if (data.account_status) {
+          setAccountStatus(data.account_status);
+        }
+        throw new Error(data.error || 'Gagal masuk. Periksa nomor HP dan PIN.');
       }
 
       onLoginSuccess(data.user, data.token);
@@ -56,7 +62,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-md bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] overflow-y-auto space-y-4">
+      <div className="bubble relative w-full max-w-md bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] overflow-y-auto space-y-4">
         
         {/* Header */}
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-blue-100">
@@ -69,7 +75,10 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
               <p className="text-xs text-slate-600">Masuk ke Dasbor Pencegahan RT atau Dasbor Pasca-Bencana NGO</p>
             </div>
           </div>
-          <button onClick={onClose} className="bubble-sm min-h-[38px] min-w-[38px] shrink-0 px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer">
+          <button
+            onClick={onClose}
+            className="bubble-sm min-h-[38px] min-w-[38px] shrink-0 px-2.5 py-1 text-slate-600 hover:text-red-600 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-300 font-bold text-xs cursor-pointer"
+          >
             ✕
           </button>
         </div>
@@ -78,7 +87,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
         <div className="space-y-2 bg-blue-50/60 p-3 rounded-2xl border border-blue-100">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
             <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span>Pilih Cepat Akun Pengurus (Klik salah satu):</span>
+            <span>Pilih Cepat Akun Pengurus Aktif (Klik salah satu):</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {presetAccounts.map((acc, idx) => (
@@ -109,7 +118,11 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
                 type="text"
                 required
                 value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setErrorMsg('');
+                  setAccountStatus(null);
+                }}
                 placeholder="Contoh: 0812-9843-1102"
                 className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 font-semibold pl-9 focus:outline-none focus:border-blue-600"
               />
@@ -124,7 +137,11 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
                 type="password"
                 required
                 value={pinCode}
-                onChange={(e) => setPinCode(e.target.value)}
+                onChange={(e) => {
+                  setPinCode(e.target.value);
+                  setErrorMsg('');
+                  setAccountStatus(null);
+                }}
                 placeholder="Masukkan PIN"
                 className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 font-mono tracking-widest pl-9 focus:outline-none focus:border-blue-600"
               />
@@ -135,8 +152,32 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
             </span>
           </div>
 
-          {errorMsg && (
-            <p className="text-xs font-bold text-red-800 bg-red-50 p-3 rounded-xl border border-red-200">
+          {errorMsg && accountStatus === 'Pending' && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
+                <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>STATUS AKUN: MENUNGGU ACC ADMIN</span>
+              </div>
+              <p className="text-xs leading-relaxed font-medium text-amber-900">
+                {errorMsg}
+              </p>
+            </div>
+          )}
+
+          {errorMsg && accountStatus === 'Rejected' && (
+            <div className="p-3.5 rounded-2xl bg-red-50 border-2 border-red-300 text-red-950 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-red-900">
+                <XCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>STATUS AKUN: PENDAFTARAN DITOLAK</span>
+              </div>
+              <p className="text-xs leading-relaxed font-medium text-red-900">
+                {errorMsg}
+              </p>
+            </div>
+          )}
+
+          {errorMsg && !accountStatus && (
+            <p className="text-xs font-bold text-red-800 bg-red-50 p-3 rounded-2xl border border-red-200">
               {errorMsg}
             </p>
           )}
