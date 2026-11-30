@@ -953,19 +953,113 @@ const LEVEL_WEIGHT = {
   KRITIS: 3
 };
 
-async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
+function getProactiveTelegramRecipients() {
+  const users = db.get('users') || [];
+  const syncedRecipients = users.filter(
+    u => u.is_telegram_synced && u.telegram_chat_id && (u.role === 'RT_Leader' || u.role === 'NGO' || u.role === 'Admin')
+  );
+
+  const recipientMap = new Map();
+
+  // 1. Penerima dari subscriber database nexa.db.json yang telah terverifikasi sinkron
+  for (const u of syncedRecipients) {
+    const cid = String(u.telegram_chat_id).trim();
+    if (cid && cid !== "null" && cid !== "undefined" && cid !== "Unsynced") {
+      recipientMap.set(cid, {
+        full_name: u.full_name || 'Ketua RT / Relawan',
+        telegram_chat_id: cid,
+        area_label: u.area_label || 'DKI Jakarta',
+        role: u.role
+      });
+    }
+  }
+
+  // 2. Penerima fallback dari environment variables (Render / Serverless / CI)
+  // Menjamin notifikasi proaktif tidak pernah hilang meskipun nexa.db.json ter-reset setelah deploy ulang
+  const envChatIds = [
+    process.env.TELEGRAM_CHAT_ID,
+    process.env.TELEGRAM_ADMIN_CHAT_ID,
+    process.env.TELEGRAM_DEFAULT_CHAT_ID
+  ];
+
+  for (const rawId of envChatIds) {
+    if (!rawId) continue;
+    const cid = String(rawId).trim();
+    if (cid && cid !== "null" && cid !== "undefined" && !recipientMap.has(cid)) {
+      recipientMap.set(cid, {
+        full_name: 'Admin / Pengurus Siaga RT (Env Fallback)',
+        telegram_chat_id: cid,
+        area_label: 'DKI Jakarta (Pusat)',
+        role: 'Admin'
+      });
+    }
+  }
+
+  const list = Array.from(recipientMap.values());
+  if (list.length === 0) {
+    list.push({
+      full_name: 'Grup Siaga RT & Relawan',
+      telegram_chat_id: null,
+      area_label: 'DKI Jakarta'
+    });
+  }
+  return list;
+}
+
+async function checkAndBroadcastProactiveAlert(trigger = 'interval', options = {}) {
+  const isForceTest = options.forceTest === true;
   try {
     const areas = db.get('areas') || [];
     const bpbdPosts = db.get('bpbd_posts') || [];
     const bmkgForecast = await getLiveWeatherForecast().catch(() => ({}));
     const ruleAreas = evaluateAllAreas();
 
-    const advisory = await generateProactiveFloodAdvisory({
+    let advisory = await generateProactiveFloodAdvisory({
       areas,
       bpbdPosts,
       bmkgForecast,
       ruleAreas
     });
+
+    // Jika force_test dipicu namun kondisi sensor riil Normal (hemat kuota),
+    // simulasikan status WASPADA otentik agar pesan uji dapat disiarkan ke Telegram
+    if (isForceTest && (!advisory || !advisory.has_potential_risk)) {
+      advisory = {
+        has_potential_risk: true,
+        overall_alert_level: "WASPADA",
+        headline: "Peringatan Dini Proaktif: Potensi Peningkatan Debit Air & Curah Hujan",
+        ai_summary: "Sistem mendeteksi potensi dinamika cuaca dan kenaikan debit air di wilayah DKI Jakarta. Pengurus RT dan relawan diimbau bersiap memantau tali air dan got lingkungan untuk mengantisipasi potensi genangan.",
+        priority_areas: [
+          {
+            kelurahan: "Kampung Melayu (RT 04/RW 02)",
+            risk_reason: "Simulasi uji kesiapsiagaan cekungan kali Ciliwung",
+            action_focus: "Pantau saluran drainase mikro & tali air"
+          },
+          {
+            kelurahan: "Bidara Cina (RT 03/RW 07)",
+            risk_reason: "Simulasi uji titik pantau aliran bantaran kali",
+            action_focus: "Siagakan pompa portable & koordinasi warga"
+          }
+        ],
+        citizen_advice: [
+          "Periksa saluran air dan talang depan rumah dari tumpukan sampah plastik.",
+          "Simpan dokumen berharga di tempat aman dan siagakan penerangan cadangan.",
+          "Gunakan menu Lapor Bahaya di aplikasi NEXA SiagaRT jika menemukan sumbatan got."
+        ],
+        rt_advice: [
+          "Kirimkan imbauan kesiapsiagaan gotong royong ke grup koordinasi warga RT.",
+          "Pastikan saluran drainase induk di wilayah RT tidak tersumbat sampah.",
+          "Perbarui daftar kontak lansia dan balita untuk evakuasi cepat jika dibutuhkan."
+        ],
+        volunteer_advice: [
+          "Pastikan perahu karet dan perlengkapan evakuasi dalam kondisi siap pakai.",
+          "Pantau terus pembaruan informasi dari Posko BPBD dan BMKG."
+        ],
+        broadcast_draft: "[SIAGA DINI NEXA] Waspada potensi peningkatan debit air dan cuaca ekstrem. Mohon warga RT memeriksa saluran air lingkungan dan mengamankan barang berharga.",
+        processed_by: "Sistem Peringatan Dini NEXA SiagaRT (Simulasi / Uji Sistem)",
+        generated_at: new Date().toISOString()
+      };
+    }
 
     if (advisory) {
       latestProactiveAdvisory = {
@@ -973,6 +1067,8 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
         fetched_at: Date.now()
       };
     }
+
+    let broadcastResult = null;
 
     if (advisory && advisory.has_potential_risk) {
       const currentLevel = (advisory.overall_alert_level || 'WASPADA').toUpperCase();
@@ -987,11 +1083,11 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
       const isCooldownElapsed = timeSinceLast >= TELEGRAM_ALERT_COOLDOWN_MS;
       const isHeadlineChanged = advisory.headline && advisory.headline !== lastTelegramAlert.headline && timeSinceLast > 10 * 60 * 1000;
 
-      if (isLevelEscalated || isCooldownElapsed || isHeadlineChanged) {
-        console.log(`🚨 [PROAKTIF AI] Menyiarkan peringatan ${currentLevel} ke Telegram (Trigger: ${trigger}, Escalated: ${isLevelEscalated})...`);
+      // Pada force_test: bypass cooldown sementara dan siarkan alert proaktif
+      if (isForceTest || isLevelEscalated || isCooldownElapsed || isHeadlineChanged) {
+        console.log(`🚨 [PROAKTIF AI] Menyiarkan peringatan ${currentLevel} ke Telegram (Trigger: ${trigger}, Escalated: ${isLevelEscalated}, ForceTest: ${isForceTest})...`);
 
-        const users = db.get('users') || [];
-        const syncedRecipients = users.filter(u => u.is_telegram_synced && (u.role === 'RT_Leader' || u.role === 'NGO' || u.role === 'Admin'));
+        const recipients = getProactiveTelegramRecipients();
 
         const priorityText = advisory.priority_areas?.length > 0
           ? `\n📍 *Wilayah Prioritas:*\n` + advisory.priority_areas.map(a => `• ${a.kelurahan}: ${a.action_focus}`).join('\n')
@@ -1009,30 +1105,57 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
           `${draftText}\n\n` +
           `ℹ️ _Segera buka dasbor web NEXA SiagaRT untuk koordinasi gotong royong pencegahan dini!_`;
 
-        if (syncedRecipients.length > 0) {
-          for (const recipient of syncedRecipients) {
-            sendTelegramNotification({
+        const dispatchDetails = [];
+        let successCount = 0;
+        let lastError = null;
+
+        for (const recipient of recipients) {
+          try {
+            const sendRes = await sendTelegramNotification({
               toUser: recipient,
               message: alertMessage,
               type: "PROACTIVE_ALERT"
             });
+
+            const isSuccess = sendRes?.dispatch?.success === true;
+            if (isSuccess) {
+              successCount++;
+            } else if (sendRes?.dispatch?.error) {
+              lastError = sendRes.dispatch.error;
+            }
+
+            dispatchDetails.push({
+              to: recipient.full_name,
+              chat_id: recipient.telegram_chat_id || 'Unsynced',
+              status: isSuccess ? 'sent' : (sendRes?.dispatch?.mode || 'recorded'),
+              error: sendRes?.dispatch?.error || null
+            });
+          } catch (sendErr) {
+            lastError = sendErr.message;
+            dispatchDetails.push({
+              to: recipient.full_name,
+              chat_id: recipient.telegram_chat_id || 'Unsynced',
+              status: 'failed',
+              error: sendErr.message
+            });
           }
-        } else {
-          sendTelegramNotification({
-            toUser: {
-              full_name: "Grup Siaga RT & Relawan",
-              telegram_chat_id: process.env.TELEGRAM_DEFAULT_CHAT_ID || null,
-              area_label: "DKI Jakarta"
-            },
-            message: alertMessage,
-            type: "PROACTIVE_ALERT"
-          });
         }
 
-        lastTelegramAlert = {
-          alertLevel: currentLevel,
-          sentAt: now,
-          headline: advisory.headline || ''
+        // Jangan perbarui cooldown lastTelegramAlert jika hanya force_test agar tidak menghambat peringatan produksi riil
+        if (!isForceTest) {
+          lastTelegramAlert = {
+            alertLevel: currentLevel,
+            sentAt: now,
+            headline: advisory.headline || ''
+          };
+        }
+
+        broadcastResult = {
+          telegram_sent: successCount > 0,
+          recipients_count: recipients.length,
+          successful_count: successCount,
+          recipients: dispatchDetails,
+          error: lastError
         };
       }
     } else {
@@ -1040,6 +1163,10 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
         console.log("☀️ [PROAKTIF AI] Kondisi sensor kembali Normal (Siaga 4). Status siaga di-reset.");
         lastTelegramAlert.alertLevel = 'NORMAL';
       }
+    }
+
+    if (advisory) {
+      advisory._broadcastResult = broadcastResult;
     }
 
     return advisory;
@@ -1052,11 +1179,46 @@ async function checkAndBroadcastProactiveAlert(trigger = 'interval') {
 // Proactive Pre-Flood AI Brief (Berjalan otomatis dari data BPBD + BMKG + Open-Meteo meski 0 laporan)
 app.get('/api/ai/proactive-brief', async (req, res) => {
   try {
-    if (latestProactiveAdvisory && (Date.now() - (latestProactiveAdvisory.fetched_at || 0) < 5 * 60 * 1000)) {
+    const isForceTest = req.query.force_test === 'true';
+
+    // Jika pemanggilan normal tanpa force_test, manfaatkan cache 5 menit
+    if (!isForceTest && latestProactiveAdvisory && (Date.now() - (latestProactiveAdvisory.fetched_at || 0) < 5 * 60 * 1000)) {
       return res.json({ success: true, advisory: latestProactiveAdvisory });
     }
-    const advisory = await checkAndBroadcastProactiveAlert('api_request');
-    res.json({ success: true, advisory: advisory || latestProactiveAdvisory });
+
+    const advisory = await checkAndBroadcastProactiveAlert(
+      isForceTest ? 'force_test' : 'api_request',
+      { forceTest: isForceTest }
+    );
+
+    const activeAdvisory = advisory || latestProactiveAdvisory;
+
+    if (isForceTest) {
+      const broadcastInfo = advisory?._broadcastResult || {
+        telegram_sent: false,
+        recipients_count: 0,
+        recipients: [],
+        error: "Pengiriman siaran tidak dieksekusi"
+      };
+
+      const cleanAdvisory = activeAdvisory ? { ...activeAdvisory } : null;
+      if (cleanAdvisory) delete cleanAdvisory._broadcastResult;
+
+      return res.json({
+        success: true,
+        simulated: true,
+        telegram_sent: broadcastInfo.telegram_sent,
+        recipients_count: broadcastInfo.recipients_count,
+        recipients: broadcastInfo.recipients,
+        ...(broadcastInfo.error ? { telegram_error: broadcastInfo.error } : {}),
+        advisory: cleanAdvisory
+      });
+    }
+
+    const cleanAdvisory = activeAdvisory ? { ...activeAdvisory } : null;
+    if (cleanAdvisory) delete cleanAdvisory._broadcastResult;
+
+    res.json({ success: true, advisory: cleanAdvisory });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1157,26 +1319,10 @@ async function handleCctvFloodDetectionAlert(camera, savedInsight, triggerLabel 
     `📝 *Ringkasan Visual AI:*\n"${savedInsight.summary}"\n\n` +
     `ℹ️ _Warga & pengurus RT di sekitar titik cekungan diimbau menghindari ruas tergenang dan menyiagakan saluran pompa._`;
 
-  const users = db.get('users') || [];
-  const syncedRecipients = users.filter(
-    u => u.is_telegram_synced && (u.role === 'RT_Leader' || u.role === 'NGO' || u.role === 'Admin')
-  );
-
-  if (syncedRecipients.length > 0) {
-    for (const recipient of syncedRecipients) {
-      sendTelegramNotification({
-        toUser: recipient,
-        message: alertMessage,
-        type: 'CCTV_FLOOD_ALERT'
-      });
-    }
-  } else {
+  const recipients = getProactiveTelegramRecipients();
+  for (const recipient of recipients) {
     sendTelegramNotification({
-      toUser: {
-        full_name: 'Grup Siaga RT & Relawan',
-        telegram_chat_id: process.env.TELEGRAM_DEFAULT_CHAT_ID || null,
-        area_label: camera.region
-      },
+      toUser: recipient,
       message: alertMessage,
       type: 'CCTV_FLOOD_ALERT'
     });

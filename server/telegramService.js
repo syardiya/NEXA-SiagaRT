@@ -1,6 +1,59 @@
+import https from 'node:https';
 import { db } from './db.js';
 
 let cachedBotUsername = null;
+
+export function callTelegramApi(endpoint, payload = null, options = {}) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return Promise.resolve({ ok: false, error: 'NO_BOT_TOKEN' });
+
+  const urlPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+
+  return new Promise((resolve) => {
+    try {
+      const data = payload ? JSON.stringify(payload) : null;
+
+      const req = https.request(`https://api.telegram.org/bot${token}${urlPath}`, {
+        method: payload ? 'POST' : 'GET',
+        family: 4, // Paksa IPv4 untuk stabilitas jaringan & mencegah ETIMEDOUT dual-stack
+        headers: {
+          ...(payload ? {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(data)
+          } : {})
+        },
+        timeout: options.timeout || 10000
+      }, (res) => {
+        let body = '';
+        res.on('data', chunk => body += chunk);
+        res.on('end', () => {
+          try {
+            const json = JSON.parse(body);
+            resolve(json);
+          } catch (e) {
+            resolve({ ok: false, error: 'INVALID_JSON_RESPONSE', raw: body });
+          }
+        });
+      });
+
+      req.on('error', (err) => {
+        resolve({ ok: false, error: err.message });
+      });
+
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ ok: false, error: 'REQUEST_TIMEOUT' });
+      });
+
+      if (data) {
+        req.write(data);
+      }
+      req.end();
+    } catch (err) {
+      resolve({ ok: false, error: err.message });
+    }
+  });
+}
 
 export async function resolveBotUsername() {
   if (cachedBotUsername) return cachedBotUsername;
@@ -8,8 +61,7 @@ export async function resolveBotUsername() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (token) {
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
-      const data = await res.json();
+      const data = await callTelegramApi('getMe');
       if (data.ok && data.result?.username) {
         cachedBotUsername = data.result.username;
         return cachedBotUsername;
@@ -47,28 +99,21 @@ export async function sendTelegramDirect(chatId, text, parseMode = 'Markdown') {
   if (!token || !chatId) return false;
 
   try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: text,
-        parse_mode: parseMode
-      })
+    let res = await callTelegramApi('sendMessage', {
+      chat_id: chatId,
+      text: text,
+      parse_mode: parseMode
     });
-    const data = await res.json();
-    if (!data.ok && parseMode) {
+
+    if (!res.ok && parseMode) {
       // Retry without markdown formatting if parsing entities failed
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: text.replace(/[*_`\[\]]/g, '')
-        })
+      res = await callTelegramApi('sendMessage', {
+        chat_id: chatId,
+        text: text.replace(/[*_`\[\]]/g, '')
       });
     }
-    return true;
+
+    return res.ok === true;
   } catch (err) {
     console.warn("Direct Telegram message failed:", err.message);
     return false;
@@ -200,7 +245,7 @@ export async function handleTelegramWebhook(payload) {
   });
 }
 
-export function sendTelegramNotification({ toUser, message, type = "ALERT" }) {
+export async function sendTelegramNotification({ toUser, message, type = "ALERT" }) {
   const telegramMessages = db.get('telegram_messages');
   const record = {
     id: `tg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -214,20 +259,52 @@ export function sendTelegramNotification({ toUser, message, type = "ALERT" }) {
 
   db.insert('telegram_messages', record);
 
+  let dispatchResult = { success: false, mode: 'local_database_only' };
+
   // If live telegram token is provided in process.env.TELEGRAM_BOT_TOKEN and toUser.telegram_chat_id:
-  if (process.env.TELEGRAM_BOT_TOKEN && toUser.telegram_chat_id) {
-    fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+  if (process.env.TELEGRAM_BOT_TOKEN && toUser.telegram_chat_id && toUser.telegram_chat_id !== "Unsynced") {
+    try {
+      let apiRes = await callTelegramApi('sendMessage', {
         chat_id: toUser.telegram_chat_id,
         text: message,
         parse_mode: 'Markdown'
-      })
-    }).catch(err => console.warn("Live telegram message dispatch failed:", err.message));
+      });
+
+      if (!apiRes.ok) {
+        // Retry plain text without Markdown in case formatting was rejected
+        apiRes = await callTelegramApi('sendMessage', {
+          chat_id: toUser.telegram_chat_id,
+          text: message.replace(/[*_`\[\]]/g, '')
+        });
+      }
+
+      if (apiRes.ok) {
+        dispatchResult = { success: true, mode: 'telegram_api', data: apiRes.result };
+      } else {
+        console.warn(`[TELEGRAM API] Pengiriman ke chat_id ${toUser.telegram_chat_id} gagal:`, apiRes.description || apiRes.error);
+        dispatchResult = {
+          success: false,
+          mode: 'telegram_api_failed',
+          error: apiRes.description || apiRes.error || 'Pengiriman Telegram API gagal'
+        };
+      }
+    } catch (err) {
+      console.warn("Live telegram message dispatch failed:", err.message);
+      dispatchResult = {
+        success: false,
+        mode: 'telegram_api_failed',
+        error: err.message
+      };
+    }
+  } else {
+    // Mode simulasi database lokal (saat bot token belum diset atau penerima lokal)
+    dispatchResult = {
+      success: true,
+      mode: 'local_database_only'
+    };
   }
 
-  return record;
+  return { ...record, dispatch: dispatchResult };
 }
 
 let isPolling = false;
@@ -243,10 +320,7 @@ export function startTelegramPolling() {
   async function poll() {
     if (!isPolling) return;
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=${lastUpdateOffset + 1}&timeout=15`, {
-        signal: AbortSignal.timeout(20000)
-      });
-      const data = await res.json();
+      const data = await callTelegramApi(`getUpdates?offset=${lastUpdateOffset + 1}&timeout=15`, null, { timeout: 25000 });
       if (data.ok && Array.isArray(data.result)) {
         for (const update of data.result) {
           lastUpdateOffset = Math.max(lastUpdateOffset, update.update_id);
