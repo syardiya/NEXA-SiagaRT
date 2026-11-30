@@ -308,8 +308,8 @@ export default function Navbar({
                     <Info className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Tentang Web NEXA SiagaRT</div>
-                    <div className="text-xs text-slate-600">Penjelasan alur RT, Relawan NGO & AI</div>
+                    <div className="text-sm font-bold text-slate-900">Tentang Komunitas NEXA SiagaRT</div>
+                    <div className="text-xs text-slate-600">Peran Warga, Ketua RT &amp; Relawan/NGO</div>
                   </div>
                 </button>
               </div>

@@ -12,7 +12,8 @@ import LoginModal from './components/LoginModal';
 import ImpactStatsBar from './components/ImpactStatsBar';
 import { 
   Camera, ShieldCheck, Flame, CheckCircle, Sparkles, MapPin,
-  Bell, HelpCircle, Info, X, Clock, Droplets, CheckCircle2, AlertTriangle
+  Bell, HelpCircle, Info, X, Clock, Droplets, CheckCircle2, AlertTriangle,
+  Users, BarChart3, Layers, Activity
 } from 'lucide-react';
 
 export default function App() {
@@ -41,6 +42,7 @@ export default function App() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isHowToModalOpen, setIsHowToModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [aboutTab, setAboutTab] = useState('peran'); // 'peran' | 'bobot' | 'alur'
 
   const [loggedInUser, setLoggedInUser] = useState(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
@@ -896,18 +898,19 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL 4: TENTANG WEB NEXA SIAGART */}
+      {/* MODAL 4: TENTANG COMMUNITY NEXA SIAGART */}
       {isAboutModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto animate-fade-in">
-          <div className="relative w-full max-w-xl bg-white/95 backdrop-blur-xl border border-blue-200 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[88dvh] flex flex-col space-y-4">
-            <div className="flex items-start sm:items-center justify-between gap-3 pb-3 border-b border-blue-100">
+          <div className="bubble relative w-full max-w-2xl bg-white/95 backdrop-blur-xl border border-blue-200/80 rounded-[26px] shadow-2xl p-5 sm:p-6 text-slate-900 my-4 max-h-[90dvh] flex flex-col gap-4 overflow-hidden">
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-blue-100">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 text-indigo-700 border border-indigo-200 shrink-0">
+                <div className="p-2.5 rounded-2xl bg-blue-100 text-blue-700 border border-blue-200 shrink-0">
                   <Info className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-base sm:text-lg md:text-xl font-extrabold text-blue-950">Tentang NEXA SiagaRT</h3>
-                  <p className="text-xs md:text-sm text-slate-600">Sistem Peringatan Dini & Mitigasi Banjir Lingkungan</p>
+                  <p className="text-xs md:text-sm text-slate-600">Sistem Peringatan Dini dan Mitigasi Banjir Berbasis Komunitas</p>
                 </div>
               </div>
               <button
@@ -918,47 +921,296 @@ export default function App() {
               </button>
             </div>
 
-            <div className="space-y-3.5 text-xs md:text-sm text-slate-700 leading-relaxed max-h-[65vh] overflow-y-auto pr-1">
-              <p>
-                <strong className="text-slate-900">NEXA (SiagaRT)</strong> adalah sistem penilaian risiko banjir berbantuan AI yang menggabungkan kondisi lingkungan <em>real-time</em>, kerentanan populasi, dan kapasitas evakuasi untuk memprioritaskan respons darurat di tingkat RT/RW.
-              </p>
+            {/* Modern Pill Tabs */}
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setAboutTab('peran')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  aboutTab === 'peran'
+                    ? 'bg-white text-blue-950 shadow-sm border border-blue-200/70'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0 text-blue-600" />
+                <span>Peran Komunitas</span>
+              </button>
 
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
-                <strong className="text-emerald-950 block">1. Alur 3 Fase (PREVENT, RESPOND, RECOVER):</strong>
-                <p className="text-slate-800">
-                  • <strong>PREVENT (Sebelum Banjir):</strong> RT/RW memverifikasi laporan sumbatan saluran & menggerakkan relawan warga.<br />
-                  • <strong>RESPOND (Saat Banjir):</strong> <em>AI-assisted triage</em> memisahkan <em>Flood Severity</em> vs <em>Emergency Priority</em>; warga arahan RT/RW bergerak dibantu Relawan (Volunteers / NGO).<br />
-                  • <strong>RECOVER (Pasca Banjir):</strong> Dokumentasi dampak & evaluasi kesiapsiagaan berikutnya.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setAboutTab('bobot')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  aboutTab === 'bobot'
+                    ? 'bg-white text-blue-950 shadow-sm border border-blue-200/70'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 shrink-0 text-indigo-600" />
+                <span>Bobot AI</span>
+              </button>
 
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
-                <strong className="text-rose-950 block">2. Empat Indikator Penilaian Risiko AI (Urgency &ne; Flood Depth):</strong>
-                <p className="text-slate-800">
-                  Berlandaskan kerangka kerja <em>UNDRR, Australian Institute for Disaster Resilience (Guideline 7.3), BPBD DKI, & UK Environment Agency</em>:<br />
-                  • <strong>Physical Flood Hazard (40%):</strong> Tinggi air, kecepatan naik air, dan bahaya arus/puing.<br />
-                  • <strong>Population Exposure (15%):</strong> Warga terdampak, fasilitas kritis, & akses jalan terputus.<br />
-                  • <strong>Population Vulnerability (30%):</strong> Balita, lansia 60+, pengguna kursi roda/disabilitas, ibu hamil, & warga rentan tinggal sendiri.<br />
-                  • <strong>Evacuation & Response Capacity (15%):</strong> Keterjangkauan jalur evakuasi & ketersediaan relawan.
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
-                <strong className="text-blue-950 block">3. Nilai Tambah Dibandingkan Sistem yang Sudah Ada (Benchmark):</strong>
-                <p className="text-slate-800">
-                  • <strong>Pantau Banjir & GIS BPBD DKI:</strong> Berorientasi pada pemantauan wilayah makro, sedangkan NEXA mengelola tindakan operasional langsung di tingkat RT/RW.<br />
-                  • <strong>PetaBencana.id & InaRISK BNPB:</strong> Fokus pada berbagi informasi situasi & pemetaan risiko, sedangkan NEXA mengubah laporan menjadi pembagian tugas nyata.<br />
-                  • <strong>DSDA DKI:</strong> Fokus pada infrastruktur makro (pintu air/pompa), yang datanya digunakan NEXA sebagai konteks urgensi tindakan komunitas RT.
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setAboutTab('alur')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  aboutTab === 'alur'
+                    ? 'bg-white text-blue-950 shadow-sm border border-blue-200/70'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                }`}
+              >
+                <Layers className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>Alur &amp; Data</span>
+              </button>
             </div>
 
-            <div className="pt-3 border-t border-blue-100 flex justify-end">
+            {/* Isi Tab */}
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs md:text-sm text-slate-800 leading-relaxed">
+              {/* TAB 1: PERAN KOMUNITAS */}
+              {aboutTab === 'peran' && (
+                <div className="space-y-3">
+                  <p className="text-slate-600 text-xs">
+                    NEXA SiagaRT menghubungkan seluruh elemen warga dalam satu alur terkoordinasi untuk pencegahan dini dan tanggap darurat banjir.
+                  </p>
+
+                  <div className="space-y-2.5">
+                    {/* Warga */}
+                    <div className="bg-white/90 backdrop-blur-md border border-blue-100 rounded-2xl p-3.5 shadow-sm space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-extrabold text-blue-950">
+                          <div className="p-1.5 rounded-lg bg-blue-100 text-blue-600">
+                            <Camera className="w-4 h-4" />
+                          </div>
+                          <span>Warga Lingkungan</span>
+                        </div>
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                          Pelapor Cepat
+                        </span>
+                      </div>
+                      <ul className="text-slate-700 space-y-1 pl-1">
+                        <li>• Melaporkan sumbatan saluran, genangan air, atau tumpukan sampah dengan foto dan catatan singkat.</li>
+                        <li>• Pelaporan instan tanpa harus membuat akun terlebih dahulu.</li>
+                        <li>• Identitas dan privasi wajah otomatis disamarkan sesuai prinsip UU Perlindungan Data Pribadi (UU PDP).</li>
+                      </ul>
+                    </div>
+
+                    {/* Ketua RT/RW */}
+                    <div className="bg-white/90 backdrop-blur-md border border-emerald-100 rounded-2xl p-3.5 shadow-sm space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-extrabold text-emerald-950">
+                          <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-600">
+                            <ShieldCheck className="w-4 h-4" />
+                          </div>
+                          <span>Ketua RT / RW</span>
+                        </div>
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Verifikator &amp; Komando
+                        </span>
+                      </div>
+                      <ul className="text-slate-700 space-y-1 pl-1">
+                        <li>• Memvalidasi laporan masuk dari warga di lingkungan setempat.</li>
+                        <li>• Menerbitkan tugas gotong royong warga sebelum musim hujan tiba.</li>
+                        <li>• Menyiarkan pengumuman siaga dan arahan evakuasi ke seluruh warga.</li>
+                        <li>• Akun aktif dan dapat digunakan setelah disetujui Admin.</li>
+                      </ul>
+                    </div>
+
+                    {/* Relawan / NGO */}
+                    <div className="bg-white/90 backdrop-blur-md border border-rose-100 rounded-2xl p-3.5 shadow-sm space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-extrabold text-rose-950">
+                          <div className="p-1.5 rounded-lg bg-rose-100 text-rose-600">
+                            <Flame className="w-4 h-4" />
+                          </div>
+                          <span>Relawan / NGO</span>
+                        </div>
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                          Eksekutor Lapangan
+                        </span>
+                      </div>
+                      <ul className="text-slate-700 space-y-1 pl-1">
+                        <li>• Mengeksekusi tugas pencegahan fisik seperti pembersihan drainase dan gorong-gorong.</li>
+                        <li>• Mendahulukan evakuasi warga kelompok paling rentan saat banjir darurat terjadi.</li>
+                        <li>• Mendukung penyaluran bantuan logistik. Akun aktif setelah disetujui Admin.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: BOBOT AI */}
+              {aboutTab === 'bobot' && (
+                <div className="space-y-3">
+                  <div className="bg-white/90 backdrop-blur-md border border-indigo-100 rounded-2xl p-3.5 shadow-sm space-y-1">
+                    <div className="flex items-center gap-2 font-extrabold text-indigo-950">
+                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span>Empat Indikator Penilaian Risiko AI (Urgency != Flood Depth)</span>
+                    </div>
+                    <p className="text-slate-600 text-xs">
+                      Berlandaskan kerangka kerja kebencanaan UNDRR, Australian Institute for Disaster Resilience (Guideline 7.3), BPBD DKI Jakarta, dan UK Environment Agency. AI memprioritaskan keselamatan jiwa kelompok rentan di atas sekadar ukuran fisik genangan air.
+                    </p>
+                  </div>
+
+                  {/* 4 Cards with Badges & Modern Progress Bars */}
+                  <div className="space-y-2.5">
+                    {/* Faktor 1: Physical Flood Hazard (40%) */}
+                    <div className="bg-white/90 backdrop-blur-md border border-blue-100 rounded-2xl p-3.5 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-blue-950">Physical Flood Hazard</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-blue-100 text-blue-700 border border-blue-200">
+                          40% Bobot
+                        </span>
+                      </div>
+                      <div className="w-full bg-blue-50 rounded-full h-2 overflow-hidden border border-blue-100">
+                        <div className="bg-gradient-to-r from-blue-500 to-blue-600 h-full rounded-full w-[40%]" />
+                      </div>
+                      <p className="text-slate-700 text-xs">
+                        Tinggi air, kecepatan naik air, dan potensi bahaya arus deras atau puing hanyut.
+                      </p>
+                    </div>
+
+                    {/* Faktor 2: Population Vulnerability (30%) */}
+                    <div className="bg-white/90 backdrop-blur-md border border-rose-100 rounded-2xl p-3.5 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-rose-950">Population Vulnerability</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-700 border border-rose-200">
+                          30% Bobot
+                        </span>
+                      </div>
+                      <div className="w-full bg-rose-50 rounded-full h-2 overflow-hidden border border-rose-100">
+                        <div className="bg-gradient-to-r from-rose-500 to-rose-600 h-full rounded-full w-[30%]" />
+                      </div>
+                      <p className="text-slate-700 text-xs">
+                        Balita, lansia 60+, pengguna kursi roda atau disabilitas, ibu hamil, dan warga rentan yang tinggal sendiri.
+                      </p>
+                    </div>
+
+                    {/* Faktor 3: Population Exposure (15%) */}
+                    <div className="bg-white/90 backdrop-blur-md border border-amber-100 rounded-2xl p-3.5 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-amber-950">Population Exposure</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-800 border border-amber-200">
+                          15% Bobot
+                        </span>
+                      </div>
+                      <div className="w-full bg-amber-50 rounded-full h-2 overflow-hidden border border-amber-100">
+                        <div className="bg-gradient-to-r from-amber-400 to-amber-500 h-full rounded-full w-[15%]" />
+                      </div>
+                      <p className="text-slate-700 text-xs">
+                        Jumlah warga terdampak, fasilitas kritis (gardu listrik, posko), dan akses jalan pemukiman yang terputus.
+                      </p>
+                    </div>
+
+                    {/* Faktor 4: Evacuation & Response Capacity (15%) */}
+                    <div className="bg-white/90 backdrop-blur-md border border-emerald-100 rounded-2xl p-3.5 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-emerald-950">Evacuation &amp; Response Capacity</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          15% Bobot
+                        </span>
+                      </div>
+                      <div className="w-full bg-emerald-50 rounded-full h-2 overflow-hidden border border-emerald-100">
+                        <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 h-full rounded-full w-[15%]" />
+                      </div>
+                      <p className="text-slate-700 text-xs">
+                        Keterjangkauan jalur evakuasi, jarak pos pengungsian, dan ketersediaan relawan tanggap bencana di lokasi.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: ALUR & DATA */}
+              {aboutTab === 'alur' && (
+                <div className="space-y-3">
+                  {/* 3 Langkah Fase */}
+                  <div className="space-y-2">
+                    <span className="font-extrabold text-blue-950 text-xs uppercase tracking-wide block">
+                      3 Langkah Fase Penanganan
+                    </span>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="bg-white/90 backdrop-blur-md border border-emerald-100 rounded-2xl p-3 shadow-sm space-y-1">
+                        <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                          Fase 1: PREVENT
+                        </span>
+                        <p className="font-bold text-slate-900 text-xs">Pencegahan Dini</p>
+                        <p className="text-slate-600 text-xs">
+                          RT dan relawan memverifikasi laporan sumbatan saluran serta membersihkan drainase sebelum hujan deras turun.
+                        </p>
+                      </div>
+
+                      <div className="bg-white/90 backdrop-blur-md border border-rose-100 rounded-2xl p-3 shadow-sm space-y-1">
+                        <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-rose-100 text-rose-800">
+                          Fase 2: RESPOND
+                        </span>
+                        <p className="font-bold text-slate-900 text-xs">Tanggap Darurat</p>
+                        <p className="text-slate-600 text-xs">
+                          AI memisahkan keparahan genangan dari prioritas evakuasi agar warga paling rentan segera diselamatkan lebih dulu.
+                        </p>
+                      </div>
+
+                      <div className="bg-white/90 backdrop-blur-md border border-blue-100 rounded-2xl p-3 shadow-sm space-y-1">
+                        <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-blue-100 text-blue-800">
+                          Fase 3: RECOVER
+                        </span>
+                        <p className="font-bold text-slate-900 text-xs">Pemulihan Lingkungan</p>
+                        <p className="text-slate-600 text-xs">
+                          Dokumentasi dampak kerusakan, distribusi logistik darurat, dan evaluasi kesiapsiagaan lingkungan warga.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sumber Data & Validasi */}
+                  <div className="space-y-2 pt-1">
+                    <span className="font-extrabold text-blue-950 text-xs uppercase tracking-wide block">
+                      Sumber Data &amp; Kendali Manusia
+                    </span>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-3 shadow-sm space-y-1">
+                        <p className="font-bold text-slate-900 text-xs">Pintu Air: BPBD DKI Jakarta</p>
+                        <p className="text-slate-600 text-xs">
+                          Pemantauan Tinggi Muka Air (TMA) dan status siaga pos pintu air utama secara real-time.
+                        </p>
+                      </div>
+
+                      <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-3 shadow-sm space-y-1">
+                        <p className="font-bold text-slate-900 text-xs">Peringatan Dini: BMKG</p>
+                        <p className="text-slate-600 text-xs">
+                          Integrasi data peringatan dini cuaca ekstrem berbasis Common Alerting Protocol (CAP).
+                        </p>
+                      </div>
+
+                      <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-3 shadow-sm space-y-1">
+                        <p className="font-bold text-slate-900 text-xs">Cuaca: Open-Meteo API</p>
+                        <p className="text-slate-600 text-xs">
+                          Prakiraan curah hujan per jam, intensitas presipitasi, dan kecepatan angin tingkat lokal.
+                        </p>
+                      </div>
+
+                      <div className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-3 shadow-sm space-y-1">
+                        <p className="font-bold text-slate-900 text-xs">Kendali: Human-in-the-Loop</p>
+                        <p className="text-slate-600 text-xs">
+                          AI berfungsi sebagai pendukung keputusan. Keputusan tindakan akhir selalu di tangan Ketua RT dan Relawan.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="pt-3 border-t border-blue-100 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+                NEXA SiagaRT • Menjaga Lingkungan Bersama
+              </span>
               <button
                 onClick={() => setIsAboutModalOpen(false)}
-                className="bubble-sm min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm cursor-pointer"
+                className="bubble-sm w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm cursor-pointer ml-auto"
               >
-                Mengerti & Tutup
+                Mengerti &amp; Tutup
               </button>
             </div>
           </div>
