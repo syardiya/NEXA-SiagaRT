@@ -17,8 +17,10 @@ import {
   buildHumanFeedbackMemory,
   buildFineTuningDataset,
   optimizeNgoFleetDispatch,
-  generateProactiveFloodAdvisory
+  generateProactiveFloodAdvisory,
+  analyzeCctvSnapshot
 } from './geminiService.js';
+import { getAllCameras, getCameraById, captureServerCctvSnapshotBase64 } from './services/cctvPantau.js';
 import { generateTelegramToken, handleTelegramWebhook, sendTelegramNotification, startTelegramPolling } from './telegramService.js';
 
 dotenv.config();
@@ -1042,6 +1044,121 @@ app.get('/api/ai/proactive-brief', async (req, res) => {
     const advisory = await checkAndBroadcastProactiveAlert('api_request');
     res.json({ success: true, advisory: advisory || latestProactiveAdvisory });
   } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// =============================================================
+// CCTV PANTAU BANJIR ENDPOINTS & AI VISION SECURITY GUARD
+// =============================================================
+const cctvCooldownMap = new Map(); // camera_id -> timestamp ms
+const ipCctvRateLimitMap = new Map(); // ip -> [timestamps]
+
+app.get('/api/cctv/cameras', (req, res) => {
+  res.json({
+    success: true,
+    total: getAllCameras().length,
+    cameras: getAllCameras()
+  });
+});
+
+app.post('/api/ai/analyze-cctv', async (req, res) => {
+  try {
+    const { camera_id, imageBase64, fallback_server_snapshot } = req.body;
+
+    // 1. Validasi Whitelist (Cegah SSRF & Prompt Injection)
+    if (!camera_id) {
+      return res.status(400).json({ success: false, error: 'camera_id wajib disertakan.' });
+    }
+    const camera = getCameraById(camera_id);
+    if (!camera) {
+      return res.status(400).json({ success: false, error: 'Kamera tidak ditemukan dalam whitelist resmi.' });
+    }
+    const locationName = camera.name; // Diambil strictly dari server whitelist
+
+    // 2. Double Rate Limiting Security
+    // A. Cooldown 30 detik per camera_id
+    const now = Date.now();
+    const lastCamReq = cctvCooldownMap.get(camera_id) || 0;
+    if (now - lastCamReq < 30 * 1000) {
+      const waitSec = Math.ceil((30 * 1000 - (now - lastCamReq)) / 1000);
+      return res.status(429).json({
+        success: false,
+        error: `Cooldown kamera aktif. Tunggu ${waitSec} detik lagi sebelum menganalisis kamera ini kembali.`
+      });
+    }
+
+    // B. Maksimal 6 request per 10 menit per IP
+    const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1').toString().split(',')[0].trim();
+    const pastTimestamps = (ipCctvRateLimitMap.get(clientIp) || []).filter(t => now - t < 10 * 60 * 1000);
+    if (pastTimestamps.length >= 6) {
+      return res.status(429).json({
+        success: false,
+        error: 'Batas analisis tercapai (maksimal 6 analisis per 10 menit per IP).'
+      });
+    }
+
+    // 3. Validasi Image Base64 atau Ambil Frame Asli dari Whitelist Server
+    let finalBase64 = typeof imageBase64 === 'string' ? imageBase64.trim() : '';
+
+    if (fallback_server_snapshot) {
+      try {
+        finalBase64 = await captureServerCctvSnapshotBase64(camera);
+      } catch (snapErr) {
+        console.warn(`[CCTV Snapshot 502] ${camera.id}:`, snapErr.message);
+        return res.status(502).json({
+          success: false,
+          error: `Feed CCTV "${camera.name}" sedang tidak dapat diakses (${snapErr.message}). Pengiriman ke AI dibatalkan.`
+        });
+      }
+    } else {
+      if (
+        !finalBase64 ||
+        (!finalBase64.startsWith('data:image/jpeg;base64,') && !finalBase64.startsWith('data:image/png;base64,'))
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: 'Format gambar wajib diawali data:image/jpeg;base64, atau data:image/png;base64, (atau aktifkan fallback_server_snapshot).'
+        });
+      }
+
+      // Tolak gambar kosong / piksel 1x1 dummy (< 1 KB data)
+      if (finalBase64.length < 1400) {
+        return res.status(400).json({
+          success: false,
+          error: 'Gambar snapshot terlalu kecil atau tidak valid.'
+        });
+      }
+    }
+
+    // Ukuran maksimal 500 KB (string base64 <= 700.000 karakter)
+    if (finalBase64.length > 700000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Ukuran frame snapshot melebihi batas 500 KB.'
+      });
+    }
+
+    // 4. Jalankan Analisis AI Vision
+    const analysis = await analyzeCctvSnapshot(finalBase64, locationName);
+
+    // Update rate limit & cooldown jika berhasil
+    cctvCooldownMap.set(camera_id, now);
+    pastTimestamps.push(now);
+    ipCctvRateLimitMap.set(clientIp, pastTimestamps);
+
+    res.json({
+      success: true,
+      camera: {
+        id: camera.id,
+        name: camera.name,
+        region: camera.region,
+        channel_code: camera.channel_code
+      },
+      analysis
+    });
+  } catch (err) {
+    console.error('Error menganalisis snapshot CCTV:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
