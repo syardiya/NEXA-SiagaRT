@@ -3,10 +3,36 @@ import L from 'leaflet';
 import Hls from 'hls.js';
 import { ShieldCheck, Filter, Layers, Video, Sparkles, RefreshCw, X, AlertTriangle } from 'lucide-react';
 
-function CctvViewer({ camera }) {
+function formatWibClock(isoString) {
+  if (!isoString) return null;
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return null;
+  return d
+    .toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Jakarta'
+    })
+    .replace('.', ':');
+}
+
+function formatCountdownMmSs(nextScanIso, nowMs) {
+  if (!nextScanIso) return null;
+  const target = new Date(nextScanIso).getTime();
+  if (Number.isNaN(target)) return null;
+  const diffSec = Math.max(0, Math.ceil((target - nowMs) / 1000));
+  if (diffSec === 0) return '00:00';
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function CctvViewer({ camera, patrolInfo, onInsightUpdated }) {
   const videoRef = useRef(null);
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
+  const lastAutoSyncRef = useRef(0);
 
   const isHlsSource = Boolean(camera?.stream_url && camera.stream_url.toLowerCase().includes('.m3u8'));
   const directSnapshotUrl = camera?.snapshot_url || (!isHlsSource ? camera?.stream_url : null);
@@ -14,22 +40,73 @@ function CctvViewer({ camera }) {
   const [renderMode, setRenderMode] = useState(isHlsSource ? 'HLS' : 'SNAPSHOT');
   const [useAnonymousCors, setUseAnonymousCors] = useState(true);
   const [snapshotTick, setSnapshotTick] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [reloadNonce, setReloadNonce] = useState(0);
   const [streamError, setStreamError] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(() => camera?.latest_insight || null);
+  const [scheduleMeta, setScheduleMeta] = useState(() => ({
+    queue_position: camera?.queue_position || 1,
+    total_queue: camera?.total_queue || 11,
+    next_scan_at: camera?.next_scan_at || null
+  }));
   const [analysisError, setAnalysisError] = useState(null);
 
-  // Reset state saat kamera berganti
+  // Tick tiap 1 detik agar hitung mundur live MM:SS presisi real-time
+  useEffect(() => {
+    const clockTimer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(clockTimer);
+  }, []);
+
+  // Fungsi sinkronisasi jadwal antrean & hasil analisis terbaru dari server
+  const syncCameraStatusFromServer = () => {
+    fetch('/api/cctv/cameras')
+      .then(r => r.json())
+      .then(data => {
+        if (!data?.success || !Array.isArray(data.cameras)) return;
+        const freshCam = data.cameras.find(c => c.id === camera?.id);
+        if (!freshCam) return;
+        setScheduleMeta({
+          queue_position: freshCam.queue_position || 1,
+          total_queue: freshCam.total_queue || data.cameras.length,
+          next_scan_at: freshCam.next_scan_at || null
+        });
+        if (freshCam.latest_insight) {
+          setAnalysisResult(freshCam.latest_insight);
+          if (onInsightUpdated) onInsightUpdated(freshCam.id, freshCam.latest_insight, data.patrol, freshCam);
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Reset state saat kamera berganti & sinkronkan hasil patroli terbaru dari server
   useEffect(() => {
     const nextIsHls = Boolean(camera?.stream_url && camera.stream_url.toLowerCase().includes('.m3u8'));
     setRenderMode(nextIsHls ? 'HLS' : 'SNAPSHOT');
     setUseAnonymousCors(true);
     setSnapshotTick(Date.now());
+    setNowMs(Date.now());
     setStreamError(false);
-    setAnalysisResult(null);
+    setAnalysisResult(camera?.latest_insight || null);
+    setScheduleMeta({
+      queue_position: camera?.queue_position || 1,
+      total_queue: camera?.total_queue || 11,
+      next_scan_at: camera?.next_scan_at || null
+    });
     setAnalysisError(null);
-  }, [camera]);
+
+    syncCameraStatusFromServer();
+  }, [camera?.id]);
+
+  // Saat hitung mundur mencapai 00:00, tarik otomatis hasil pemindaian terbaru dari server
+  useEffect(() => {
+    if (!scheduleMeta.next_scan_at) return;
+    const targetMs = new Date(scheduleMeta.next_scan_at).getTime();
+    if (nowMs >= targetMs && nowMs - lastAutoSyncRef.current >= 4500) {
+      lastAutoSyncRef.current = nowMs;
+      syncCameraStatusFromServer();
+    }
+  }, [nowMs, scheduleMeta.next_scan_at]);
 
   // Lifecycle HLS Player (.m3u8) dengan cleanup hls.destroy()
   useEffect(() => {
@@ -150,12 +227,27 @@ function CctvViewer({ camera }) {
         throw new Error(data.error || 'Gagal menganalisis snapshot CCTV.');
       }
       setAnalysisResult(data.analysis);
+      setNowMs(Date.now());
+      if (onInsightUpdated) onInsightUpdated(camera.id, data.analysis);
     } catch (err) {
       setAnalysisError(err.message);
     } finally {
       setIsAnalyzing(false);
     }
   };
+
+  const validInsight =
+    analysisResult && String(analysisResult.model_used || '').startsWith('gemini-')
+      ? analysisResult
+      : null;
+
+  const lastScanIso =
+    validInsight?.last_auto_scanned_at ||
+    validInsight?.analyzed_at ||
+    null;
+  const lastScanWib = formatWibClock(lastScanIso);
+  const countdownText = formatCountdownMmSs(scheduleMeta.next_scan_at, nowMs);
+  const isScanningRightNow = countdownText === '00:00';
 
   return (
     <div className="space-y-3 mt-3">
@@ -219,8 +311,41 @@ function CctvViewer({ camera }) {
         </button>
       </div>
 
-      {/* Tombol Analisis AI Snapshot */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+      {/* Indikator Real-Time Patroli AI: Jam Pindai WIB, Posisi Antrean & Hitung Mundur MM:SS */}
+      <div className="p-2.5 rounded-xl bg-indigo-50/90 border border-indigo-200/90 text-[11px] text-indigo-950 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="font-bold text-indigo-950">
+            {lastScanWib ? `Dipindai AI: ${lastScanWib} WIB` : 'Status AI: Terjadwal di Antrean Patroli'}
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 font-bold text-[10px] text-indigo-800">
+            Antrean Patroli #{scheduleMeta.queue_position} dari {scheduleMeta.total_queue}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-indigo-800">
+          <span className="font-semibold flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse"></span>
+            <span>
+              Patroli berikutnya:{' '}
+              <strong className="font-mono text-[11px] text-indigo-950">
+                {isScanningRightNow ? 'Memindai...' : (countdownText || '00:05')}
+              </strong>
+            </span>
+          </span>
+          {patrolInfo?.accelerated_mode ? (
+            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+              Mode Hujan Aktif (2 mnt)
+            </span>
+          ) : (
+            <span className="text-slate-600 font-medium">
+              Siklus Hemat ({patrolInfo?.interval_minutes || 5} mnt/kamera)
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Tombol Analisis AI Snapshot (Manual On-Demand) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={handleCaptureAndAnalyze}
           disabled={isAnalyzing}
@@ -229,12 +354,12 @@ function CctvViewer({ camera }) {
           {isAnalyzing ? (
             <>
               <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              <span>Memindai AI Vision...</span>
+              <span>Memindai AI Vision Detik Ini...</span>
             </>
           ) : (
             <>
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Analisis AI Snapshot (Gemini Vision)</span>
+              <span>Analisis AI Snapshot (Cek Manual Sekarang)</span>
             </>
           )}
         </button>
@@ -247,50 +372,58 @@ function CctvViewer({ camera }) {
         </div>
       )}
 
-      {/* Badge Hasil Analisis AI */}
-      {analysisResult && (
+      {/* Badge Hasil Analisis AI (Murni dari Gemini Vision asli, tanpa teks fallback lokal) */}
+      {validInsight && (
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2 animate-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="font-bold text-slate-900">Hasil Analisis Visual AI:</span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold text-slate-900">Hasil Analisis Visual AI:</span>
+              <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-600">
+                {validInsight.scan_mode === 'manual' ? 'Pindai Manual' : 'Patroli Otomatis'}
+              </span>
+            </div>
             <span className={`px-2 py-0.5 rounded-full font-black text-[10px] border ${
-              analysisResult.risk_level === 'KRITIS' || analysisResult.risk_level === 'SIAGA'
+              validInsight.risk_level === 'KRITIS' || validInsight.risk_level === 'SIAGA'
                 ? 'bg-red-600 text-white border-red-700'
-                : analysisResult.risk_level === 'WASPADA'
+                : validInsight.risk_level === 'WASPADA'
                 ? 'bg-amber-500 text-white border-amber-600'
                 : 'bg-emerald-600 text-white border-emerald-700'
             }`}>
-              {analysisResult.risk_level}
+              {validInsight.risk_level}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div className="bg-white p-2 rounded-lg border border-slate-200">
-              <span className="text-slate-500 block">Status Genangan</span>
-              <strong className={analysisResult.is_flooded ? 'text-red-600' : 'text-emerald-700'}>
-                {analysisResult.is_flooded ? `Tergenang (~${analysisResult.estimated_water_cm} cm)` : 'Normal (Kering)'}
+              <span className="text-slate-500 block">Status Permukaan</span>
+              <strong className={validInsight.is_flooded ? 'text-red-600' : 'text-emerald-700'}>
+                {validInsight.is_flooded ? `Tergenang (~${validInsight.estimated_water_cm} cm)` : 'Normal (Kering)'}
               </strong>
             </div>
             <div className="bg-white p-2 rounded-lg border border-slate-200">
               <span className="text-slate-500 block">Lalu Lintas</span>
               <strong className="text-slate-800">
-                {analysisResult.traffic_condition}
+                {validInsight.traffic_condition}
               </strong>
             </div>
           </div>
 
           <p className="text-slate-700 text-[11px] leading-relaxed italic bg-white p-2 rounded-lg border border-slate-200">
-            &ldquo;{analysisResult.summary}&rdquo;
+            &ldquo;{validInsight.summary}&rdquo;
           </p>
 
           <div className="text-[10px] text-slate-500 flex items-center justify-between">
-            <span>Model: {analysisResult.model_used || 'gemini-3-flash-preview'}</span>
-            <span>{new Date(analysisResult.analyzed_at).toLocaleTimeString('id-ID')} WIB</span>
+            <span>Model: {validInsight.model_used}</span>
+            <span>{new Date(validInsight.analyzed_at).toLocaleTimeString('id-ID')} WIB</span>
           </div>
         </div>
       )}
 
       {/* Detail Lokasi & Sumber */}
       <div className="text-[11px] text-slate-600 space-y-1 pt-1 border-t border-slate-100">
+        {camera.terrain_type && (
+          <p><strong>Tipe Titik Pantau:</strong> {camera.terrain_type}</p>
+        )}
         <p><strong>Sumber Feed:</strong> {camera.source}</p>
         <p className="text-slate-500">{camera.description}</p>
       </div>
@@ -308,18 +441,58 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
   const [filterType, setFilterType] = useState('ALL');
   const [selectedItem, setSelectedItem] = useState(null);
   const [cctvCameras, setCctvCameras] = useState([]);
+  const [cctvPatrolInfo, setCctvPatrolInfo] = useState({ interval_minutes: 5, accelerated_mode: false });
 
-  // Fetch Daftar CCTV Whitelist Resmi
+  // Fetch Daftar CCTV Whitelist Resmi & Hasil Patroli Otomatis (sinkron berkala tiap 60 detik)
   useEffect(() => {
-    fetch('/api/cctv/cameras')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.cameras)) {
-          setCctvCameras(data.cameras);
-        }
-      })
-      .catch(err => console.warn('Gagal memuat kamera CCTV:', err.message));
+    let mounted = true;
+    const fetchCameras = () => {
+      fetch('/api/cctv/cameras')
+        .then(res => res.json())
+        .then(data => {
+          if (!mounted) return;
+          if (data.success && Array.isArray(data.cameras)) {
+            setCctvCameras(data.cameras);
+            if (data.patrol) setCctvPatrolInfo(data.patrol);
+          }
+        })
+        .catch(err => console.warn('Gagal memuat kamera CCTV:', err.message));
+    };
+
+    fetchCameras();
+    const syncTimer = setInterval(fetchCameras, 60000);
+    return () => {
+      mounted = false;
+      clearInterval(syncTimer);
+    };
   }, []);
+
+  const handleCctvInsightUpdated = (cameraId, newInsight, nextPatrol, freshCameraMeta) => {
+    if (nextPatrol) setCctvPatrolInfo(nextPatrol);
+    setCctvCameras(prev =>
+      prev.map(cam =>
+        cam.id === cameraId
+          ? {
+              ...cam,
+              ...(freshCameraMeta || {}),
+              latest_insight: newInsight
+            }
+          : cam
+      )
+    );
+    setSelectedItem(prev =>
+      prev && prev.type === 'CCTV_CAMERA' && prev.camera?.id === cameraId
+        ? {
+            ...prev,
+            camera: {
+              ...prev.camera,
+              ...(freshCameraMeta || {}),
+              latest_insight: newInsight
+            }
+          }
+        : prev
+    );
+  };
 
   // Initialize Map Once
   useEffect(() => {
@@ -497,14 +670,20 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
       }
     }
 
-    // 3. Render Layer CCTV Pantau Banjir (Terisolasi, tidak mengganggu marker laporan)
+    // 3. Render Layer CCTV Pantau Banjir (Terisolasi, permukaan tanah & underpass)
     if (filterType === 'ALL' || filterType === 'CCTV') {
       cctvCameras.forEach(camera => {
+        const isFloodedAlert = Boolean(
+          camera.latest_insight?.is_flooded && Number(camera.latest_insight?.estimated_water_cm) >= 20
+        );
+        const borderColor = isFloodedAlert ? '#ef4444' : '#38bdf8';
+        const bgMarker = isFloodedAlert ? '#7f1d1d' : '#0f172a';
+
         const cctvIcon = L.divIcon({
           className: 'custom-cctv-marker',
           html: `
             <div style="
-              background: #0f172a;
+              background: ${bgMarker};
               color: #38bdf8;
               width: 32px;
               height: 32px;
@@ -513,7 +692,7 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
               align-items: center;
               justify-content: center;
               font-size: 14px;
-              border: 2px solid #38bdf8;
+              border: 2px solid ${borderColor};
               box-shadow: 0 4px 12px rgba(15,23,42,0.5);
               cursor: pointer;
             ">
@@ -527,8 +706,12 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
         const marker = L.marker([camera.lat, camera.lng], { icon: cctvIcon })
           .addTo(cctvLayerRef.current);
 
+        const statusLine = camera.latest_insight
+          ? `<br/><span style="font-size:10px;font-weight:700;color:${camera.latest_insight.is_flooded ? '#dc2626' : '#059669'};">AI: ${camera.latest_insight.risk_level} (${camera.latest_insight.is_flooded ? `~${camera.latest_insight.estimated_water_cm} cm` : 'Normal'})</span>`
+          : '';
+
         marker.bindTooltip(
-          `<strong>${camera.name}</strong><br/><span style="font-size:11px;color:#0284c7;">CCTV Pantau Banjir (${camera.region})</span>`,
+          `<strong>${camera.name}</strong><br/><span style="font-size:11px;color:#0284c7;">${camera.terrain_type || 'CCTV Permukaan Tanah'} (${camera.region})</span>${statusLine}`,
           { sticky: true }
         );
 
@@ -672,7 +855,11 @@ export default function PublicMap({ areas = [], reports = [], currentRole = 'PUB
             </div>
 
             {selectedItem.type === 'CCTV_CAMERA' ? (
-              <CctvViewer camera={selectedItem.camera} />
+              <CctvViewer
+                camera={selectedItem.camera}
+                patrolInfo={cctvPatrolInfo}
+                onInsightUpdated={handleCctvInsightUpdated}
+              />
             ) : selectedItem.type === 'AREA_AGGREGATE' ? (
               <div className="mt-3 text-xs text-slate-700 space-y-1.5">
                 <div className="flex items-center justify-between bg-slate-100 p-2.5 rounded-lg border border-slate-200">

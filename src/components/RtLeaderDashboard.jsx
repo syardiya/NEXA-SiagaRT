@@ -428,8 +428,23 @@ export default function RtLeaderDashboard({
                         <span className="text-slate-500 font-semibold">Pelapor:</span> <strong className="text-slate-900">{report.reporter_name || 'Warga RT'}</strong>
                       </div>
                       <div className="text-xs flex items-center justify-between">
-                        <span><span className="text-slate-500 font-semibold">Flood Severity:</span> <strong className="text-amber-800">{report.flood_severity || report.ai_suggested_severity || 'Medium'}</strong></span>
-                        <span><span className="text-slate-500 font-semibold">Priority:</span> <strong className="text-red-700">{report.emergency_priority || 'Medium'}</strong></span>
+                        {(() => {
+                          const isMismatchItem = Boolean(report.is_mismatch || report.ai_flag === 'Mismatch' || report.ai_flag === 'Spam');
+                          const fSev = isMismatchItem
+                            ? 'Invalid / Low'
+                            : (report.flood_severity || (report.ai_suggested_severity === 'Berat' ? 'High' : report.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                          const ePrio = isMismatchItem
+                            ? 'Low'
+                            : (report.emergency_priority || (report.ai_suggested_severity === 'Berat' ? 'High' : report.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                          const sevClass = fSev === 'High' ? 'text-red-700' : fSev === 'Medium' ? 'text-amber-800' : 'text-emerald-700';
+                          const prioClass = ePrio === 'High' ? 'text-red-700' : ePrio === 'Medium' ? 'text-amber-800' : 'text-slate-700';
+                          return (
+                            <>
+                              <span><span className="text-slate-500 font-semibold">Flood Severity:</span> <strong className={sevClass}>{fSev}</strong></span>
+                              <span><span className="text-slate-500 font-semibold">Priority:</span> <strong className={prioClass}>{ePrio}</strong></span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

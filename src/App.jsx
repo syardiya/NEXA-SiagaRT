@@ -602,8 +602,21 @@ export default function App() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {reports.slice(0, 6).map(r => {
                     const isFlood = r.hazard_type === 'Flood';
-                    const floodSev = r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
-                    const emergPrio = r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
+                    const isMismatch = Boolean(r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam');
+                    const floodSev = isMismatch
+                      ? 'Invalid / Low'
+                      : (r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                    const emergPrio = isMismatch
+                      ? 'Low'
+                      : (r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                    const prioBadgeClass =
+                      emergPrio === 'High' || emergPrio === 'Critical'
+                        ? 'text-red-900 bg-red-100 border-red-300'
+                        : emergPrio === 'Medium'
+                        ? 'text-amber-900 bg-amber-100 border-amber-300'
+                        : isMismatch
+                        ? 'text-slate-700 bg-slate-100 border-slate-300'
+                        : 'text-emerald-900 bg-emerald-100 border-emerald-300';
                     return (
                       <div key={r.id} className="lift bg-white/85 border border-blue-100 rounded-2xl p-4 flex flex-col justify-between gap-3">
                         <div className="space-y-2">
@@ -615,8 +628,8 @@ export default function App() {
                             }`}>
                               {r.hazard_type_label || r.hazard_type}
                             </span>
-                            <span className="text-[11px] font-extrabold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
-                              Priority: {emergPrio} (Severity: {floodSev})
+                            <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${prioBadgeClass}`}>
+                              Priority: {isMismatch ? 'Invalid / Low' : emergPrio} (Severity: {floodSev})
                             </span>
                           </div>
 

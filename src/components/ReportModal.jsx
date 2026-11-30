@@ -134,7 +134,11 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
 
             <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 text-xs md:text-sm text-slate-800">
               <strong className="text-blue-900 block mb-1">Status Diteruskan Otomatis:</strong>
-              {hazardType === 'Flood' ? (
+              {aiResult.ai_flag !== 'Valid' || aiResult.is_mismatch ? (
+                <span>
+                  AI mendeteksi ketidaksesuaian foto dan deskripsi (<strong>Prioritas diturunkan otomatis ke Low</strong>). Laporan ditahan dari antrean evakuasi darurat untuk peninjauan manual Ketua RT.
+                </span>
+              ) : hazardType === 'Flood' ? (
                 <span>
                   Laporan banjir ini telah <strong>langsung masuk ke Dasbor Relawan & NGO</strong> beserta rekomendasi AI untuk konfirmasi dan evakuasi segera.
                 </span>
@@ -147,10 +151,30 @@ export default function ReportModal({ isOpen, onClose, areas = [], onReportSubmi
 
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm font-bold text-slate-800">
-                <div className="flex items-center gap-2">
-                  <span>Klasifikasi Tingkat Bahaya AI:</span>
-                  <span className="bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md text-amber-900 uppercase font-extrabold">
-                    {aiResult.ai_suggested_severity}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Flood Severity:</span>
+                  <span className={`px-2.5 py-0.5 rounded-md uppercase font-extrabold border ${
+                    aiResult.is_mismatch || aiResult.ai_flag !== 'Valid'
+                      ? 'bg-slate-100 border-slate-300 text-slate-700'
+                      : aiResult.flood_severity === 'High'
+                      ? 'bg-red-100 border-red-300 text-red-900'
+                      : aiResult.flood_severity === 'Medium'
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                  }`}>
+                    {aiResult.is_mismatch || aiResult.ai_flag !== 'Valid' ? 'Invalid / Low' : (aiResult.flood_severity || 'Low')}
+                  </span>
+                  <span>Priority:</span>
+                  <span className={`px-2.5 py-0.5 rounded-md uppercase font-extrabold border ${
+                    aiResult.is_mismatch || aiResult.ai_flag !== 'Valid'
+                      ? 'bg-slate-100 border-slate-300 text-slate-700'
+                      : (aiResult.priority || aiResult.emergency_priority) === 'High'
+                      ? 'bg-red-100 border-red-300 text-red-900'
+                      : (aiResult.priority || aiResult.emergency_priority) === 'Medium'
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                  }`}>
+                    {aiResult.is_mismatch || aiResult.ai_flag !== 'Valid' ? 'Low' : (aiResult.priority || aiResult.emergency_priority || 'Low')}
                   </span>
                 </div>
                 {aiResult.flood_type_label && (

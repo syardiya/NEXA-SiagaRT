@@ -403,8 +403,13 @@ export default function NgoDashboard({
             {filteredCitizenReports.map(report => {
               const isConfirmed = report.status === 'Verified' || report.status === 'Task_Created' || report.status === 'Closed' || report.status === 'Handled_NGO';
               const isRejected = report.status === 'Rejected';
-              const floodSev = report.flood_severity || (report.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
-              const emergPrio = report.emergency_priority || (report.ai_suggested_severity === 'Berat' ? 'High' : 'Medium');
+              const isMismatchReport = Boolean(report.is_mismatch || report.ai_flag === 'Mismatch' || report.ai_flag === 'Spam');
+              const floodSev = isMismatchReport
+                ? 'Invalid / Low'
+                : (report.flood_severity || (report.ai_suggested_severity === 'Berat' ? 'High' : report.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+              const emergPrio = isMismatchReport
+                ? 'Low'
+                : (report.emergency_priority || (report.ai_suggested_severity === 'Berat' ? 'High' : report.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
 
               return (
                 <div
@@ -442,7 +447,9 @@ export default function NgoDashboard({
                         <span className={`block px-2.5 py-0.5 rounded-md text-[11px] font-extrabold border ${
                           emergPrio === 'Critical' || emergPrio === 'High'
                             ? 'bg-red-100 text-red-900 border-red-300'
-                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                            : emergPrio === 'Medium'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-slate-100 text-slate-700 border-slate-300'
                         }`}>
                           2. Priority: {emergPrio}
                         </span>

@@ -20,7 +20,13 @@ import {
   generateProactiveFloodAdvisory,
   analyzeCctvSnapshot
 } from './geminiService.js';
-import { getAllCameras, getCameraById, captureServerCctvSnapshotBase64 } from './services/cctvPantau.js';
+import {
+  getAllCameras,
+  getCameraById,
+  captureServerCctvSnapshotBase64,
+  saveCctvInsight,
+  getLatestCctvInsights
+} from './services/cctvPantau.js';
 import { generateTelegramToken, handleTelegramWebhook, sendTelegramNotification, startTelegramPolling } from './telegramService.js';
 
 dotenv.config();
@@ -525,9 +531,20 @@ app.get('/api/reports/public', (req, res) => {
       privacy_masked: r.privacy_masked,
       flood_type: r.flood_type || "HUJAN_LOKAL_DRAINASE",
       flood_type_label: r.flood_type_label || "Genangan Hujan Lokal / Sumbatan Drainase Mikro",
-      flood_severity: r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium'),
-      emergency_priority: r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : 'Medium'),
-      priority_score: r.priority_score || 50,
+      is_mismatch: Boolean(r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam'),
+      flood_severity:
+        r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam'
+          ? 'Low'
+          : (r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium')),
+      priority:
+        r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam'
+          ? 'Low'
+          : (r.priority || r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium')),
+      emergency_priority:
+        r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam'
+          ? 'Low'
+          : (r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium')),
+      priority_score: r.priority_score ?? 20,
       indicator_breakdown: r.indicator_breakdown || null,
       nexa_key_answers: r.nexa_key_answers || null,
       data_integrity: r.data_integrity || {
@@ -670,12 +687,14 @@ app.post('/api/reports', reportLimiter, upload.single('photo'), async (req, res)
       processed_by: aiResult.processed_by || "Google Gemini 1.5 Flash",
       learned_from_samples: aiResult.learned_from_samples ?? 0,
       ai_flag: aiResult.ai_flag,
+      is_mismatch: Boolean(aiResult.is_mismatch || aiResult.ai_flag !== 'Valid'),
       ai_confidence: aiResult.ai_confidence,
       ai_reasoning: aiResult.ai_reasoning,
       ai_suggested_severity: aiResult.ai_suggested_severity,
-      flood_severity: aiResult.flood_severity || "Medium",
-      emergency_priority: aiResult.emergency_priority || "Medium",
-      priority_score: aiResult.priority_score || 55,
+      flood_severity: aiResult.flood_severity || "Low",
+      priority: aiResult.priority || aiResult.emergency_priority || "Low",
+      emergency_priority: aiResult.emergency_priority || "Low",
+      priority_score: aiResult.priority_score ?? 20,
       indicator_breakdown: aiResult.indicator_breakdown || null,
       nexa_key_answers: aiResult.nexa_key_answers || null,
       data_integrity: aiResult.data_integrity || {
@@ -692,18 +711,13 @@ app.post('/api/reports', reportLimiter, upload.single('photo'), async (req, res)
 
     db.insert('reports', newReport);
 
-    // Jika laporan warga berkategori Flood (RESPOND phase), otomatis teruskan ke antrean triage RT/RW & Volunteer
-    if (newReport.hazard_type === 'Flood') {
+    // Jika laporan warga berkategori Flood DAN valid (bukan Mismatch/Spam), teruskan ke antrean triage RT/RW & Volunteer
+    if (newReport.hazard_type === 'Flood' && !newReport.is_mismatch && newReport.ai_flag === 'Valid') {
       const descLower = (description || '').toLowerCase();
-      const hasVulnerable = descLower.includes('lansia') || descLower.includes('balita') || descLower.includes('bayi') || descLower.includes('anak') || descLower.includes('sakit') || descLower.includes('ibu') || descLower.includes('kursi roda') || descLower.includes('disabilitas');
-      const explicitDepth = req.body.water_depth_cm !== undefined && req.body.water_depth_cm !== '' ? Number(req.body.water_depth_cm) : null;
-      const scoreResult = calculateFloodPriorityScore({
-        waterDepthCm: explicitDepth, // Rule 4: null if not explicitly measured
-        hasVulnerablePeople: hasVulnerable,
-        description: newReport.description,
-        aiSeverity: aiResult.ai_suggested_severity,
-        isNight: false
-      });
+      const hasVulnerable = Boolean(aiResult.has_vulnerable_residents) || descLower.includes('lansia') || descLower.includes('balita') || descLower.includes('bayi') || descLower.includes('anak') || descLower.includes('sakit') || descLower.includes('ibu') || descLower.includes('kursi roda') || descLower.includes('disabilitas');
+      const explicitDepth = req.body.water_depth_cm !== undefined && req.body.water_depth_cm !== ''
+        ? Number(req.body.water_depth_cm)
+        : (aiResult.estimated_water_depth_cm ?? null);
 
       const autoEvacLog = {
         id: `fl-${Date.now()}`,
@@ -715,12 +729,12 @@ app.post('/api/reports', reportLimiter, upload.single('photo'), async (req, res)
         water_depth_cm: explicitDepth,
         has_vulnerable_people: hasVulnerable,
         vulnerable_details: newReport.description,
-        flood_severity: scoreResult.flood_severity,
-        priority_score: scoreResult.score,
-        priority_level: scoreResult.level,
-        score_breakdown: scoreResult.breakdown,
-        nexa_key_answers: scoreResult.nexa_key_answers,
-        data_integrity: scoreResult.data_integrity,
+        flood_severity: newReport.flood_severity,
+        priority_score: newReport.priority_score,
+        priority_level: newReport.emergency_priority,
+        score_breakdown: newReport.indicator_breakdown,
+        nexa_key_answers: newReport.nexa_key_answers,
+        data_integrity: newReport.data_integrity,
         ai_recommendation: aiResult.ai_suggested_action,
         handled_by_ngo_id: null,
         handled_by_name: null,
@@ -1049,16 +1063,288 @@ app.get('/api/ai/proactive-brief', async (req, res) => {
 });
 
 // =============================================================
-// CCTV PANTAU BANJIR ENDPOINTS & AI VISION SECURITY GUARD
+// CCTV PANTAU BANJIR ENDPOINTS, PATROLI AI BERGILIR & SECURITY
 // =============================================================
-const cctvCooldownMap = new Map(); // camera_id -> timestamp ms
+const cctvCooldownMap = new Map(); // camera_id -> timestamp ms (manual cooldown 30s)
 const ipCctvRateLimitMap = new Map(); // ip -> [timestamps]
+const cctvCameraAlertCooldownMap = new Map(); // camera_id -> timestamp ms (alert Telegram cooldown 60m)
+
+const CCTV_PATROL_NORMAL_INTERVAL_MS = 5 * 60 * 1000; // Normal: 1 kamera tiap 5 menit
+const CCTV_PATROL_FAST_INTERVAL_MS = 2 * 60 * 1000;   // Hujan / Air Naik: 1 kamera tiap 2 menit
+const CCTV_INITIAL_SWEEP_COUNT = 3;                   // Pindai 3 kamera prioritas pertama saat startup
+const CCTV_INITIAL_SWEEP_DELAY_MS = 12000;            // Jeda 12 detik antar kamera agar aman kuota RPM Gemini
+const CCTV_FLOOD_ALERT_MIN_CM = 20;                    // Ambang genangan pemicu alert (>= 20 cm)
+const CCTV_CAMERA_ALERT_COOLDOWN_MS = 60 * 60 * 1000;  // Cooldown alert per kamera minimal 60 menit
+
+let cctvPatrolCursor = 0;
+let isCctvPatrolBusy = false;
+let isInitialCctvSweepActive = true;
+let initialSweepIndex = 0;
+let cctvPatrolTimeoutId = null;
+let currentCctvPatrolIntervalMs = CCTV_PATROL_NORMAL_INTERVAL_MS;
+let nextPatrolTickAtMs = Date.now() + 5000;
+let isCctvPatrolAccelerated = false;
+
+async function evaluateSensorAccelerationMode() {
+  try {
+    const bpbdPosts = db.get('bpbd_posts') || [];
+    const bpbdElevated = bpbdPosts.some(p => {
+      const lvl = Number(p.siaga_level);
+      const trendStr = String(p.trend || p.status || '').toLowerCase();
+      return (lvl >= 1 && lvl <= 3) || trendStr.includes('naik');
+    });
+
+    const bmkg = await getLiveWeatherForecast().catch(() => db.data.bmkg_forecast || {});
+    const rainProb = parseInt(bmkg?.intervals?.[0]?.rain_probability, 10) || 0;
+    const weatherElevated = Boolean(bmkg?.active_warning?.is_active) || rainProb >= 50;
+
+    const accelerated = bpbdElevated || weatherElevated;
+    isCctvPatrolAccelerated = accelerated;
+    currentCctvPatrolIntervalMs = accelerated
+      ? CCTV_PATROL_FAST_INTERVAL_MS
+      : CCTV_PATROL_NORMAL_INTERVAL_MS;
+
+    return { accelerated, intervalMs: currentCctvPatrolIntervalMs };
+  } catch {
+    return { accelerated: false, intervalMs: CCTV_PATROL_NORMAL_INTERVAL_MS };
+  }
+}
+
+async function handleCctvFloodDetectionAlert(camera, savedInsight, triggerLabel = 'Patroli AI Otomatis') {
+  if (!savedInsight || !savedInsight.is_flooded || Number(savedInsight.estimated_water_cm) < CCTV_FLOOD_ALERT_MIN_CM) {
+    return false;
+  }
+
+  // Perbarui kartu peringatan web proaktif agar konteks visual CCTV langsung tampil
+  try {
+    const areas = db.get('areas') || [];
+    const bpbdPosts = db.get('bpbd_posts') || [];
+    const bmkgForecast = await getLiveWeatherForecast().catch(() => ({}));
+    const ruleAreas = evaluateAllAreas();
+    const updatedAdvisory = await generateProactiveFloodAdvisory({
+      areas,
+      bpbdPosts,
+      bmkgForecast,
+      ruleAreas
+    });
+    if (updatedAdvisory) {
+      latestProactiveAdvisory = {
+        ...updatedAdvisory,
+        fetched_at: Date.now()
+      };
+    }
+  } catch (advErr) {
+    console.warn('[CCTV Alert] Gagal menyegarkan proactive brief:', advErr.message);
+  }
+
+  // Cek cooldown minimal 60 menit per kamera sebelum kirim ke Telegram
+  const now = Date.now();
+  const lastAlertSentAt = cctvCameraAlertCooldownMap.get(camera.id) || 0;
+  if (now - lastAlertSentAt < CCTV_CAMERA_ALERT_COOLDOWN_MS) {
+    return false;
+  }
+
+  cctvCameraAlertCooldownMap.set(camera.id, now);
+  lastTelegramAlert.sentAt = now; // Hindari duplikasi dengan interval proaktif umum
+
+  const alertMessage =
+    `🚨 *PERINGATAN GENANGAN VISUAL CCTV AI*\n` +
+    `Sumber: *${triggerLabel}*\n\n` +
+    `📹 *Lokasi:* ${camera.name}\n` +
+    `📍 *Wilayah:* ${camera.region} (${camera.terrain_type || 'Permukaan Tanah'})\n` +
+    `🌊 *Estimasi Tinggi Air:* ~${savedInsight.estimated_water_cm} cm (Status: *${savedInsight.risk_level}*)\n` +
+    `🚗 *Kondisi Arus:* ${savedInsight.traffic_condition}\n\n` +
+    `📝 *Ringkasan Visual AI:*\n"${savedInsight.summary}"\n\n` +
+    `ℹ️ _Warga & pengurus RT di sekitar titik cekungan diimbau menghindari ruas tergenang dan menyiagakan saluran pompa._`;
+
+  const users = db.get('users') || [];
+  const syncedRecipients = users.filter(
+    u => u.is_telegram_synced && (u.role === 'RT_Leader' || u.role === 'NGO' || u.role === 'Admin')
+  );
+
+  if (syncedRecipients.length > 0) {
+    for (const recipient of syncedRecipients) {
+      sendTelegramNotification({
+        toUser: recipient,
+        message: alertMessage,
+        type: 'CCTV_FLOOD_ALERT'
+      });
+    }
+  } else {
+    sendTelegramNotification({
+      toUser: {
+        full_name: 'Grup Siaga RT & Relawan',
+        telegram_chat_id: process.env.TELEGRAM_DEFAULT_CHAT_ID || null,
+        area_label: camera.region
+      },
+      message: alertMessage,
+      type: 'CCTV_FLOOD_ALERT'
+    });
+  }
+
+  console.log(`🚨 [CCTV AI ALERT] Genangan ~${savedInsight.estimated_water_cm} cm terdeteksi di ${camera.name}; notifikasi dikirim.`);
+  return true;
+}
+
+function scheduleNextCctvPatrol() {
+  if (cctvPatrolTimeoutId) {
+    clearTimeout(cctvPatrolTimeoutId);
+  }
+  evaluateSensorAccelerationMode().then(({ intervalMs }) => {
+    nextPatrolTickAtMs = Date.now() + intervalMs;
+    cctvPatrolTimeoutId = setTimeout(() => {
+      runSingleCctvPatrolTick('round_robin');
+    }, intervalMs);
+  });
+}
+
+async function runInitialCctvStartupSweep() {
+  const cameras = getAllCameras();
+  if (!cameras.length) {
+    isInitialCctvSweepActive = false;
+    return;
+  }
+
+  const sweepLimit = Math.min(CCTV_INITIAL_SWEEP_COUNT, cameras.length);
+  isInitialCctvSweepActive = true;
+  console.log(`🚀 [INITIAL SWEEP CCTV AI] Memulai pemindaian bertahap ${sweepLimit} kamera prioritas (jeda 12 detik/kamera)...`);
+
+  for (let i = 0; i < sweepLimit; i++) {
+    initialSweepIndex = i;
+    nextPatrolTickAtMs = Date.now() + 1500;
+    const targetCamera = cameras[i];
+
+    try {
+      const frameBase64 = await captureServerCctvSnapshotBase64(targetCamera);
+      const rawAnalysis = await analyzeCctvSnapshot(frameBase64, targetCamera.name);
+      const savedInsight = saveCctvInsight(targetCamera.id, rawAnalysis, 'auto_patrol');
+
+      if (savedInsight) {
+        console.log(
+          `✅ [INITIAL SWEEP ${i + 1}/${sweepLimit}] ${targetCamera.name} (${savedInsight.model_used}): ${savedInsight.risk_level} ` +
+          `(${savedInsight.is_flooded ? `Genangan ~${savedInsight.estimated_water_cm} cm` : 'Kering/Normal'})`
+        );
+        await handleCctvFloodDetectionAlert(targetCamera, savedInsight, 'Patroli Awal Startup');
+      }
+    } catch (err) {
+      console.warn(`⚠️ [INITIAL SWEEP ${i + 1}/${sweepLimit}] Lewati sementara ${targetCamera.id} untuk antrean berikutnya (${err.message})`);
+    }
+
+    if (i < sweepLimit - 1) {
+      nextPatrolTickAtMs = Date.now() + CCTV_INITIAL_SWEEP_DELAY_MS;
+      await new Promise(resolve => setTimeout(resolve, CCTV_INITIAL_SWEEP_DELAY_MS));
+    }
+  }
+
+  isInitialCctvSweepActive = false;
+  cctvPatrolCursor = sweepLimit % cameras.length;
+  console.log(`🏁 [INITIAL SWEEP SELESAI] Kamera berikutnya dilanjutkan oleh siklus Round-Robin hemat kuota.`);
+  scheduleNextCctvPatrol();
+}
+
+async function runSingleCctvPatrolTick(trigger = 'round_robin') {
+  if (isCctvPatrolBusy || isInitialCctvSweepActive) return;
+  isCctvPatrolBusy = true;
+
+  try {
+    const cameras = getAllCameras();
+    if (!cameras.length) return;
+
+    const targetCamera = cameras[cctvPatrolCursor % cameras.length];
+    cctvPatrolCursor = (cctvPatrolCursor + 1) % cameras.length;
+
+    const frameBase64 = await captureServerCctvSnapshotBase64(targetCamera);
+    const rawAnalysis = await analyzeCctvSnapshot(frameBase64, targetCamera.name);
+    const savedInsight = saveCctvInsight(targetCamera.id, rawAnalysis, 'auto_patrol');
+
+    if (savedInsight) {
+      console.log(
+        `📹 [PATROLI CCTV AI] (${trigger}) ${targetCamera.name} (${savedInsight.model_used}): ${savedInsight.risk_level} ` +
+        `(${savedInsight.is_flooded ? `Genangan ~${savedInsight.estimated_water_cm} cm` : 'Kering/Normal'})`
+      );
+      await handleCctvFloodDetectionAlert(targetCamera, savedInsight, 'Patroli AI Otomatis');
+    }
+  } catch (err) {
+    console.warn(`⚠️ [PATROLI CCTV AI] Lewati sementara kamera ke siklus berikutnya (${err.message})`);
+  } finally {
+    isCctvPatrolBusy = false;
+    scheduleNextCctvPatrol();
+  }
+}
+
+function enrichCamerasWithPatrolSchedule() {
+  const rawCameras = getAllCameras();
+  const total = rawCameras.length;
+  const now = Date.now();
+  const sweepLimit = Math.min(CCTV_INITIAL_SWEEP_COUNT, total);
+  const sweepStepMs = CCTV_INITIAL_SWEEP_DELAY_MS + 2000;
+
+  return rawCameras.map((cam, idx) => {
+    let queuePosition = 1;
+    let nextScanMs = now + currentCctvPatrolIntervalMs;
+
+    if (isInitialCctvSweepActive && total > 0) {
+      const remainingSweep = Math.max(0, sweepLimit - initialSweepIndex);
+      const sweepDoneAt = Math.max(now + 1000, nextPatrolTickAtMs + Math.max(0, remainingSweep - 1) * sweepStepMs);
+
+      if (idx >= initialSweepIndex && idx < sweepLimit) {
+        const stepsInSweep = idx - initialSweepIndex;
+        queuePosition = stepsInSweep + 1;
+        nextScanMs = Math.max(now + 1000, nextPatrolTickAtMs + stepsInSweep * sweepStepMs);
+      } else if (idx >= sweepLimit) {
+        const roundRobinOrder = idx - sweepLimit + 1;
+        queuePosition = remainingSweep + roundRobinOrder;
+        nextScanMs = sweepDoneAt + roundRobinOrder * currentCctvPatrolIntervalMs;
+      } else {
+        const roundRobinOrder = (total - sweepLimit) + idx + 1;
+        queuePosition = remainingSweep + roundRobinOrder;
+        nextScanMs = sweepDoneAt + roundRobinOrder * currentCctvPatrolIntervalMs;
+      }
+    } else if (total > 0) {
+      const activeCursor = cctvPatrolCursor % total;
+      const stepsAhead = (idx - activeCursor + total) % total;
+      queuePosition = stepsAhead + 1;
+      const baseTick = Math.max(now + 1000, nextPatrolTickAtMs);
+      nextScanMs = baseTick + stepsAhead * currentCctvPatrolIntervalMs;
+    }
+
+    return {
+      ...cam,
+      queue_position: queuePosition,
+      total_queue: total,
+      next_scan_at: new Date(nextScanMs).toISOString()
+    };
+  });
+}
 
 app.get('/api/cctv/cameras', (req, res) => {
+  const cameras = enrichCamerasWithPatrolSchedule();
   res.json({
     success: true,
-    total: getAllCameras().length,
-    cameras: getAllCameras()
+    total: cameras.length,
+    patrol: {
+      interval_minutes: Math.round(currentCctvPatrolIntervalMs / 60000),
+      accelerated_mode: isCctvPatrolAccelerated,
+      initial_sweep_active: isInitialCctvSweepActive,
+      next_global_scan_at: new Date(Math.max(Date.now() + 1000, nextPatrolTickAtMs)).toISOString(),
+      scanned_count: getLatestCctvInsights().length
+    },
+    cameras
+  });
+});
+
+app.get('/api/cctv/insights', (req, res) => {
+  const insights = getLatestCctvInsights();
+  res.json({
+    success: true,
+    total_scanned: insights.length,
+    patrol: {
+      interval_minutes: Math.round(currentCctvPatrolIntervalMs / 60000),
+      accelerated_mode: isCctvPatrolAccelerated,
+      initial_sweep_active: isInitialCctvSweepActive,
+      next_global_scan_at: new Date(Math.max(Date.now() + 1000, nextPatrolTickAtMs)).toISOString()
+    },
+    insights
   });
 });
 
@@ -1139,13 +1425,17 @@ app.post('/api/ai/analyze-cctv', async (req, res) => {
       });
     }
 
-    // 4. Jalankan Analisis AI Vision
-    const analysis = await analyzeCctvSnapshot(finalBase64, locationName);
+    // 4. Jalankan Analisis AI Vision & Simpan ke Cache Terpusat
+    const rawAnalysis = await analyzeCctvSnapshot(finalBase64, locationName);
+    const savedInsight = saveCctvInsight(camera.id, rawAnalysis, 'manual');
 
     // Update rate limit & cooldown jika berhasil
     cctvCooldownMap.set(camera_id, now);
     pastTimestamps.push(now);
     ipCctvRateLimitMap.set(clientIp, pastTimestamps);
+
+    // Cek alert proaktif bila terdeteksi genangan >= 20 cm (tetap patuh cooldown 60 menit per kamera)
+    await handleCctvFloodDetectionAlert(camera, savedInsight, 'Pemindaian Manual On-Demand');
 
     res.json({
       success: true,
@@ -1153,13 +1443,15 @@ app.post('/api/ai/analyze-cctv', async (req, res) => {
         id: camera.id,
         name: camera.name,
         region: camera.region,
+        terrain_type: camera.terrain_type,
         channel_code: camera.channel_code
       },
-      analysis
+      analysis: savedInsight
     });
   } catch (err) {
     console.error('Error menganalisis snapshot CCTV:', err);
-    res.status(500).json({ success: false, error: err.message });
+    const statusCode = err.statusCode || 500;
+    res.status(statusCode).json({ success: false, error: err.message });
   }
 });
 
@@ -1749,4 +2041,10 @@ app.listen(PORT, () => {
   setInterval(() => {
     checkAndBroadcastProactiveAlert('interval');
   }, 10 * 60 * 1000);
+
+  // Jalankan Initial Startup Sweep (5 detik setelah server menyala, jeda 3 detik/kamera), lalu masuk Round-Robin
+  nextPatrolTickAtMs = Date.now() + 5000;
+  setTimeout(() => {
+    runInitialCctvStartupSweep();
+  }, 5000);
 });

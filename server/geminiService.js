@@ -6,6 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getLatestCctvInsights } from './services/cctvPantau.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -250,6 +251,8 @@ function extractJsonFromGeminiResponse(rawText) {
   if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
     cleaned = cleaned.substring(startIdx, endIdx + 1);
   }
+  // Strip comments if any
+  cleaned = cleaned.replace(/\/\/.*$/gm, '');
   return JSON.parse(cleaned);
 }
 
@@ -289,55 +292,74 @@ async function callRealGeminiAPI({
     ? 'Hujan sedang berlangsung saat ini'
     : `${bmkgRainCountdownMinutes} menit lagi`;
 
-  const prompt = `Anda adalah sistem AI Hidrologi NEXA SiagaRT untuk mitigasi banjir DKI Jakarta.
-Analisis laporan bahaya warga berikut ini secara objektif berdasarkan data nyata:
+  const prompt = `Anda adalah sistem AI Hidrologi & Verifikasi Visual NEXA SiagaRT untuk mitigasi banjir DKI Jakarta.
+Analisis laporan bahaya warga berikut secara objektif dan KETAT berdasarkan KECOCOKAN FOTO dan deskripsi:
 - Kategori Bahaya: ${hazardType} (Clogged_Drain = Saluran Tersumbat, Trash = Sampah, Flood = Genangan Banjir)
 - Deskripsi Warga: "${description}"
 - Lokasi Kelurahan: ${kelurahan}
 - Estimasi waktu hujan lebat: ${rainContext}
 ${bpbdContext}${fewShotContext}
 
-RUBRIK KUANTITATIF KLASIFIKASI:
-1. Anti-Spam & Mismatch Check:
-   - "Valid": Gambar & deskripsi relevan dengan drainase/sampah/banjir.
-   - "Mismatch": Klaim banjir/mampet tetapi tampak kering/tidak relevan.
-   - "Spam": Teks terlalu pendek (< 8 karakter), iklan, atau percobaan iseng.
-2. Klasifikasi 3 Jenis Banjir Jakarta (flood_type):
+ATURAN WAJIB KLASIFIKASI & KALIBRASI TINGKAT BAHAYA:
+1. Pemeriksaan Ketat Foto vs Deskripsi (Anti-Hoaks & Mismatch):
+   - Periksa isi visual foto terlebih dahulu! Jika foto menampilkan objek palsu/tidak relevan dengan drainase/sampah jalan/banjir (misalnya tisu, kertas, meja, makanan, kamar/ruangan kering, selfie, layar HP, atau jalanan kering padahal klaim banjir/mampet), WAJIB set:
+     * "is_mismatch": true
+     * "ai_flag": "Mismatch"
+     * "flood_severity": "Low"
+     * "priority": "Low"
+     * "ai_suggested_severity": "Ringan"
+     * JANGAN PERNAH memberi "Medium" atau "High" pada laporan Mismatch/Spam/foto tidak relevan meskipun teks warga mengklaim banjir besar!
+   - Jika teks terlalu pendek (< 8 karakter), iklan, atau tes iseng, set "is_mismatch": true, "ai_flag": "Spam", "flood_severity": "Low", "priority": "Low".
+   - Set "ai_flag": "Valid" dan "is_mismatch": false HANYA jika foto dan deskripsi sama-sama relevan secara nyata.
+
+2. Kalibrasi Tegas flood_severity & priority ("Low" vs "Medium" vs "High"):
+   - "Low" (ai_suggested_severity: "Ringan"):
+     * Laporan pencegahan dini ringan: tumpukan sampah kecil, daun/plastik sedikit di tepi selokan, saluran mulai agak kotor tetapi air masih mengalir lancar, ATAU semua laporan Mismatch/Spam/tidak valid.
+   - "Medium" (ai_suggested_severity: "Sedang"):
+     * Saluran tersumbat parah (sampah padat/sedimen tebal) yang mulai menghambat aliran air terutama saat mendung/gerimis, ATAU genangan ringan semata kaki (< 15 cm, maksimal < 30 cm di jalan) yang belum masuk ke dalam rumah dan tidak melibatkan kelompok rentan.
+   - "High" (ai_suggested_severity: "Berat"):
+     * Banjir sudah masuk ke dalam rumah warga ("enters_house": true), ATAU genangan tinggi di atas betis/lutut (> 30 cm), ATAU bahaya banjir/luapan yang melibatkan kelompok rentan (anak-anak, balita, bayi, lansia, ibu hamil, disabilitas, atau warga sakit).
+
+3. Klasifikasi 3 Jenis Banjir Jakarta (flood_type):
    - "HUJAN_LOKAL_DRAINASE": Sumbatan got/sampah lokal atau genangan hujan lokal.
    - "KIRIMAN_HULU": Luapan sungai Ciliwung/Katulampa/Manggarai di wilayah bantaran kali.
    - "ROB_PESISIR": Banjir pasang air laut di wilayah pesisir utara (Penjaringan/Pluit/Muara Angke).
-3. Tingkat Keparahan (ai_suggested_severity):
-   - "Ringan": Sumbatan permukaan < 30% penampang saluran, sampah ringan/daun, atau genangan < 15 cm.
-   - "Sedang": Sumbatan sedimen/plastik 30-70% penampang saluran, atau genangan 15-50 cm.
-   - "Berat": Saluran mampet total (> 70%), material besar (kasur/pohon/lumpur pekat), atau banjir > 50 cm / ada lansia/balita terjebak.
-4. Ekstraksi Variabel 4 Indikator Risiko (UNDRR / AIDR):
-   - "estimated_water_depth_cm": angka estimasi tinggi air dalam cm jika disebutkan/terlihat jelas di foto, atau null jika belum diketahui (jangan tulis 0 jika tidak tahu).
-   - "has_fast_current_or_rise": true jika ada arus deras, kenaikan air cepat, puing, atau bahaya listrik.
-   - "access_isolated": true jika akses jalan/gang terputus, warga terkepung/terjebak, atau jembatan tidak bisa dilewati.
-   - "has_vulnerable_residents": true jika terdapat lansia/mbah/kakek/nenek, balita/bayi/anak kecil, ibu hamil, penyandang disabilitas/kursi roda/lumpuh, atau warga sakit/tinggal sendiri.
-   - "vulnerability_summary": sebutkan kelompok rentan yang terdeteksi dari bahasa warga/foto.
-   - "evacuation_route_blocked": true jika jalur menuju pengungsian terhambat atau butuh perahu.
-5. SOP Tindakan:
-   - Jika Clogged_Drain / Trash: Rencana kerja bakti terukur untuk Ketua RT & Relawan sebelum hujan.
-   - Jika Flood / Kiriman / Rob: Rekomendasi evakuasi dan tindakan untuk RT/RW & Relawan (jangan suruh warga kerja bakti saat air sungai meluap!).
 
-KEMBALIKAN HANYA JSON VALID:
+4. Ekstraksi Variabel Risiko (HANYA diisi true/angka jika laporan VALID, bukan Mismatch):
+   - "estimated_water_depth_cm": angka estimasi tinggi air dalam cm jika disebutkan/terlihat jelas di foto valid, atau null jika kering/belum diketahui.
+   - "enters_house": true jika foto/deskripsi valid menunjukkan air masuk ke dalam rumah.
+   - "has_fast_current_or_rise": true jika ada arus deras, kenaikan air cepat, atau bahaya listrik pada banjir valid.
+   - "access_isolated": true jika akses jalan/gang terputus pada banjir valid.
+   - "has_vulnerable_residents": true jika terdapat anak-anak/balita/bayi, lansia, ibu hamil, disabilitas, atau warga sakit pada laporan valid.
+   - "vulnerability_summary": sebutkan kelompok rentan jika terdeteksi pada laporan valid, atau "" jika tidak ada.
+   - "evacuation_route_blocked": true jika jalur menuju pengungsian terhambat atau butuh perahu.
+
+5. SOP Tindakan (ai_suggested_action):
+   - Jika Mismatch / Spam: Instruksikan Ketua RT untuk meninjau/menolak laporan karena foto tidak sesuai kondisi bahaya drainase/banjir, tanpa mengerahkan tim evakuasi.
+   - Jika Valid (Low / Medium - Clogged_Drain / Trash): Rencana kerja bakti terukur untuk Ketua RT & warga sebelum hujan.
+   - Jika Valid (High / Flood): Rekomendasi evakuasi dan penanganan cepat untuk RT/RW & Relawan/NGO.
+
+KEMBALIKAN HANYA JSON VALID TANPA MARKDOWN:
 {
   "ai_flag": "Valid",
+  "is_mismatch": false,
   "ai_confidence": 0.95,
   "flood_type": "HUJAN_LOKAL_DRAINASE",
-  "ai_reasoning": "Alasan analisis visual dan hidrologi",
+  "ai_reasoning": "Penjelasan spesifik kecocokan visual foto dengan deskripsi dan alasan penentuan level Low/Medium/High",
   "has_privacy_elements": true,
   "detected_elements": ["Wajah warga", "Pelat nomor"],
-  "ai_suggested_severity": "Sedang",
+  "ai_suggested_severity": "Ringan",
+  "flood_severity": "Low",
+  "priority": "Low",
   "estimated_water_depth_cm": null,
+  "enters_house": false,
   "has_fast_current_or_rise": false,
   "access_isolated": false,
   "has_vulnerable_residents": false,
   "vulnerability_summary": "",
   "evacuation_route_blocked": false,
-  "ai_suggested_action": "1. Langkah 1...\n2. Langkah 2...",
-  "recommended_volunteers": 6
+  "ai_suggested_action": "1. Langkah 1...\\n2. Langkah 2...",
+  "recommended_volunteers": 3
 }`;
 
   const parts = [{ text: prompt }];
@@ -372,18 +394,64 @@ KEMBALIKAN HANYA JSON VALID:
       const textContent = result.candidates?.[0]?.content?.parts?.[0]?.text;
       const parsed = extractJsonFromGeminiResponse(textContent);
 
-      // Feed Gemini's semantic & visual feature extraction into the 4-Indicator Scoring Engine
+      const reasoningLower = (parsed.ai_reasoning || '').toLowerCase();
+      const descLower = (description || '').toLowerCase();
+      const explicitMismatchKeywords = [
+        "jalanan kering", "jalan kering", "kondisi kering", "tidak ada banjir", "iseng", "test 123",
+        "halo halo", "coba coba", "bohong", "palsu", "selfie", "makanan", "tisu", "tissue", "meja", "kertas", "hoaks", "hoax"
+      ];
+      const hasMismatchKeywords = explicitMismatchKeywords.some(kw => descLower.includes(kw)) ||
+        ["tisu", "tissue", "kertas", "meja", "makanan", "selfie", "layar hp", "tidak relevan", "objek tidak relevan", "tidak berkaitan", "objek palsu", "foto palsu", "bukan banjir", "bukan genangan", "bukan drainase", "ruangan kering", "jalanan kering", "iseng", "hoaks", "hoax"].some(kw => reasoningLower.includes(kw));
+
+      const isMismatchDetected =
+        Boolean(parsed.is_mismatch) ||
+        parsed.ai_flag === 'Mismatch' ||
+        parsed.ai_flag === 'Spam' ||
+        parsed.ai_flag === 'Invalid' ||
+        hasMismatchKeywords ||
+        (typeof parsed.ai_confidence === 'number' && parsed.ai_confidence < 0.55);
+
+      const normalizedFlag = isMismatchDetected
+        ? (parsed.ai_flag === 'Spam' ? 'Spam' : 'Mismatch')
+        : 'Valid';
+
+      // Feed Gemini's semantic & visual feature extraction into the Calibrated Scoring Engine
       const riskAssessment = calculateFloodPriorityScore({
-        waterDepthCm: parsed.estimated_water_depth_cm ?? null,
-        hasVulnerablePeople: Boolean(parsed.has_vulnerable_residents),
-        vulnerableDetails: parsed.vulnerability_summary || description,
-        accessIsolated: Boolean(parsed.access_isolated),
-        evacuationRouteBlocked: Boolean(parsed.evacuation_route_blocked),
-        hasFastCurrentOrRise: Boolean(parsed.has_fast_current_or_rise),
-        description,
+        waterDepthCm: isMismatchDetected ? null : (parsed.estimated_water_depth_cm ?? null),
+        entersHouse: isMismatchDetected ? false : Boolean(parsed.enters_house),
+        hasVulnerablePeople: isMismatchDetected ? false : Boolean(parsed.has_vulnerable_residents),
+        vulnerableDetails: isMismatchDetected ? '' : (parsed.vulnerability_summary || description),
+        accessIsolated: isMismatchDetected ? false : Boolean(parsed.access_isolated),
+        evacuationRouteBlocked: isMismatchDetected ? false : Boolean(parsed.evacuation_route_blocked),
+        hasFastCurrentOrRise: isMismatchDetected ? false : Boolean(parsed.has_fast_current_or_rise),
+        description: isMismatchDetected ? '' : description,
         hazardType,
-        aiSeverity: parsed.ai_suggested_severity || 'Sedang'
+        aiSeverity: isMismatchDetected ? 'Ringan' : (parsed.ai_suggested_severity || 'Ringan'),
+        isMismatch: isMismatchDetected,
+        aiFlag: normalizedFlag,
+        aiConfidence: parsed.ai_confidence ?? 0.95,
+        geminiFloodSeverity: isMismatchDetected ? 'Low' : (parsed.flood_severity || null),
+        geminiPriority: isMismatchDetected ? 'Low' : (parsed.priority || null)
       });
+
+      const finalFloodSeverity = isMismatchDetected ? 'Low' : riskAssessment.flood_severity;
+      const finalPriority = isMismatchDetected ? 'Low' : riskAssessment.level;
+
+      const syncedSuggestedSeverity = isMismatchDetected
+        ? 'Ringan'
+        : finalFloodSeverity === 'High'
+        ? 'Berat'
+        : finalFloodSeverity === 'Medium'
+        ? 'Sedang'
+        : 'Ringan';
+
+      const syncedAction = isMismatchDetected
+        ? '1. VERIFIKASI FOTO TIDAK SESUAI (Prioritas Low): Objek pada foto tidak relevan dengan klaim bahaya banjir/drainase.\n2. Ketua RT dapat menolak laporan ini di dasbor tanpa mengerahkan relawan atau peralatan evakuasi.'
+        : parsed.ai_suggested_action;
+
+      const syncedVolunteers = isMismatchDetected
+        ? 0
+        : (Number(parsed.recommended_volunteers) || (finalFloodSeverity === 'High' ? 8 : finalFloodSeverity === 'Medium' ? 5 : 2));
 
       const floodTypeLabels = {
         ROB_PESISIR: "Banjir Rob Pesisir (Pasang Air Laut)",
@@ -393,10 +461,16 @@ KEMBALIKAN HANYA JSON VALID:
 
       return {
         ...parsed,
+        ai_flag: normalizedFlag,
+        is_mismatch: isMismatchDetected,
+        ai_suggested_severity: syncedSuggestedSeverity,
+        ai_suggested_action: syncedAction,
+        recommended_volunteers: syncedVolunteers,
         flood_type_label: floodTypeLabels[parsed.flood_type] || floodTypeLabels.HUJAN_LOKAL_DRAINASE,
-        flood_severity: riskAssessment.flood_severity,
-        emergency_priority: riskAssessment.level,
-        priority_score: riskAssessment.score,
+        flood_severity: finalFloodSeverity,
+        priority: finalPriority,
+        emergency_priority: finalPriority,
+        priority_score: isMismatchDetected ? 10 : riskAssessment.score,
         indicator_breakdown: riskAssessment.breakdown,
         nexa_key_answers: riskAssessment.nexa_key_answers,
         data_integrity: riskAssessment.data_integrity,
@@ -404,7 +478,14 @@ KEMBALIKAN HANYA JSON VALID:
         blurred_photo_url: photoUrl,
         privacy_masked: parsed.has_privacy_elements ?? true,
         learned_from_samples: (feedbackMemory?.total_verified || 0) + (feedbackMemory?.total_rejected || 0),
-        processed_by: imagePart ? `Google Gemini (${model} Multimodal Vision + 4-Indicator Scoring)` : `Google Gemini (${model} LLM + 4-Indicator Scoring)`
+        indicator_breakdown: riskAssessment.breakdown,
+        nexa_key_answers: riskAssessment.nexa_key_answers,
+        data_integrity: riskAssessment.data_integrity,
+        raw_photo_url: photoUrl,
+        blurred_photo_url: photoUrl,
+        privacy_masked: parsed.has_privacy_elements ?? true,
+        learned_from_samples: (feedbackMemory?.total_verified || 0) + (feedbackMemory?.total_rejected || 0),
+        processed_by: imagePart ? `Google Gemini (${model} Multimodal Vision + Calibrated Scoring)` : `Google Gemini (${model} LLM + Calibrated Scoring)`
       };
     } catch (err) {
       lastError = err;
@@ -494,7 +575,8 @@ function runIntelligentPipeline({
   let detected_elements = ["Wajah warga di sekitar lokasi", "Pelat nomor kendaraan bermotor"];
 
   const explicitMismatchKeywords = [
-    "jalanan kering", "jalan kering", "kondisi kering", "tidak ada banjir", "iseng", "test 123", "halo halo", "coba coba", "bohong", "palsu", "selfie", "makanan"
+    "jalanan kering", "jalan kering", "kondisi kering", "tidak ada banjir", "iseng", "test 123",
+    "halo halo", "coba coba", "bohong", "palsu", "selfie", "makanan", "tisu", "tissue", "meja", "kertas", "hoaks", "hoax"
   ];
   const hasExplicitMismatch = explicitMismatchKeywords.some(k => descLower.includes(k));
 
@@ -524,30 +606,46 @@ function runIntelligentPipeline({
     }
   }
 
-  // 3. Quantitative Severity Rubric (Ringan vs Sedang vs Berat)
-  let severity = "Sedang";
-  let volunteers = 6;
+  // 3. Quantitative Severity Rubric (Ringan/Low vs Sedang/Medium vs Berat/High)
+  const isInvalidLocal = ai_flag === 'Mismatch' || ai_flag === 'Spam';
+  let severity = "Ringan";
+  let volunteers = 2;
 
-  const heavyIndicators = [
-    "lumpur", "parah", "mampet total", "penuh", "meluap", "kasur", "pohon", "roboh",
-    "pinggang", "dada", "leher", "1 meter", "lansia", "balita", "bayi", "terjebak", "darurat", "deras"
+  const negatedHouseLocal = /\b(belum|tidak|ga|gak|enggak|bukan)\s+(sampai\s+)?(masuk|merendam)\s*(ke\s*)?rumah/.test(descLower);
+  const highIndicators = [
+    ...(negatedHouseLocal ? [] : ["masuk rumah", "dalam rumah", "merendam rumah", "kerendem"]),
+    "sebetis", "selutut", "lutut", "sepaha", "pinggang", "dada", "leher", "1 meter", "setengah meter",
+    "lansia", "kakek", "nenek", "mbah", "balita", "bayi", "anak", "sakit", "ibu hamil", "disabilitas", "kursi roda",
+    "terjebak", "darurat", "arus deras"
   ];
-  const lightPatterns = [
-    /\bsedikit\b/, /\bringan\b/, /\bdaun\b/, /ranting kecil/, /semata kaki/, /10 cm/, /\bkecil\b/
+  const mediumDrainIndicators = [
+    "tersumbat parah", "mampet parah", "mampet total", "sumbatan parah", "menghambat aliran", "tidak mengalir",
+    "lumpur tebal", "got meluap", "saluran meluap", "semata kaki", "becek", "genangan"
   ];
+  const explicitDepthMatch = descLower.match(/\b(\d{1,3})\s*cm\b/);
+  const parsedCm = explicitDepthMatch ? Number(explicitDepthMatch[1]) : null;
 
-  const isHeavy = heavyIndicators.some(k => descLower.includes(k)) || learnedHeavyBoost >= 3 || flood_type === 'KIRIMAN_HULU';
-  const isLight = !isHeavy && lightPatterns.some(rx => rx.test(descLower));
-
-  if (isHeavy) {
+  if (isInvalidLocal) {
+    severity = "Ringan";
+    volunteers = 0;
+  } else if (
+    highIndicators.some(k => descLower.includes(k)) ||
+    (parsedCm !== null && parsedCm > 30) ||
+    learnedHeavyBoost >= 3 ||
+    (hazardType === 'Flood' && flood_type === 'KIRIMAN_HULU')
+  ) {
     severity = "Berat";
     volunteers = hazardType === 'Flood' ? 10 : 8;
-  } else if (isLight) {
-    severity = "Ringan";
-    volunteers = 3;
-  } else {
+  } else if (
+    mediumDrainIndicators.some(k => descLower.includes(k)) ||
+    (parsedCm !== null && parsedCm > 0 && parsedCm <= 30) ||
+    (hazardType === 'Flood' && !descLower.includes("kering"))
+  ) {
     severity = "Sedang";
-    volunteers = 6;
+    volunteers = 5;
+  } else {
+    severity = "Ringan";
+    volunteers = 2;
   }
 
   // 4. Tailored SOP Action Plan based on Flood Mechanism & Severity
@@ -558,7 +656,11 @@ function runIntelligentPipeline({
     : 'Sebelum hujan berikutnya (cuaca saat ini kondusif)';
   let actionPlan = "";
 
-  if (flood_type === 'ROB_PESISIR') {
+  if (isInvalidLocal) {
+    actionPlan =
+      `1. VERIFIKASI LAPORAN TIDAK VALID (Prioritas Low): Sistem mendeteksi indikasi Mismatch/Spam.\n` +
+      `2. Ketua RT cukup meninjau atau menolak laporan ini di dasbor tanpa mengerahkan warga/relawan.`;
+  } else if (flood_type === 'ROB_PESISIR') {
     actionPlan =
       `1. PROTOKOL ROB PESISIR: Jangan kerahkan warga untuk keruk got biasa karena air berasal dari pasang laut.\n` +
       `2. Koordinasikan status pintu klep dan rumah pompa polder Dinas SDA terdekat.\n` +
@@ -586,31 +688,52 @@ function runIntelligentPipeline({
 
   const totalSamplesLearned = (feedbackMemory?.total_verified || 0) + (feedbackMemory?.total_rejected || 0);
 
+  const calculatedFloodSeverity = isInvalidLocal
+    ? 'Low'
+    : (severity === 'Berat' ? 'High' : severity === 'Sedang' ? 'Medium' : 'Low');
+
   // Evaluate 4-Indicator UNDRR/AIDR Risk & Priority (Separating Flood Severity vs Emergency Priority)
   const riskAssessment = calculateFloodPriorityScore({
-    waterDepthCm: null, // Rule 4: Missing data remains null ("Belum Diketahui"), never forced to 0
-    description: descClean,
+    waterDepthCm: isInvalidLocal ? null : parsedCm,
+    description: isInvalidLocal ? '' : descClean,
     hazardType,
-    aiSeverity: severity
+    aiSeverity: severity,
+    isMismatch: isInvalidLocal,
+    aiFlag: ai_flag,
+    aiConfidence: ai_confidence,
+    geminiFloodSeverity: calculatedFloodSeverity,
+    geminiPriority: calculatedFloodSeverity
   });
+
+  const finalFloodSeverity = isInvalidLocal ? 'Low' : riskAssessment.flood_severity;
+  const finalPriority = isInvalidLocal ? 'Low' : riskAssessment.level;
+  const syncedSuggestedSeverity = isInvalidLocal
+    ? 'Ringan'
+    : finalFloodSeverity === 'High'
+    ? 'Berat'
+    : finalFloodSeverity === 'Medium'
+    ? 'Sedang'
+    : 'Ringan';
 
   return {
     ai_flag,
+    is_mismatch: isInvalidLocal,
     ai_confidence,
     flood_type,
     flood_type_label,
     ai_reasoning,
     has_privacy_elements,
     detected_elements,
-    ai_suggested_severity: severity,
-    flood_severity: riskAssessment.flood_severity,
-    emergency_priority: riskAssessment.level,
-    priority_score: riskAssessment.score,
+    ai_suggested_severity: syncedSuggestedSeverity,
+    flood_severity: finalFloodSeverity,
+    priority: finalPriority,
+    emergency_priority: finalPriority,
+    priority_score: isInvalidLocal ? 10 : riskAssessment.score,
     indicator_breakdown: riskAssessment.breakdown,
     nexa_key_answers: riskAssessment.nexa_key_answers,
     data_integrity: riskAssessment.data_integrity,
     ai_suggested_action: actionPlan,
-    recommended_volunteers: volunteers,
+    recommended_volunteers: isInvalidLocal ? 0 : volunteers,
     raw_photo_url: photoUrl,
     blurred_photo_url: photoUrl,
     privacy_masked: true,
@@ -642,6 +765,7 @@ function runIntelligentPipeline({
  */
 export function calculateFloodPriorityScore({
   waterDepthCm = null,
+  entersHouse = false,
   hasVulnerablePeople = null,
   vulnerableDetails = '',
   accessIsolated = false,
@@ -651,16 +775,95 @@ export function calculateFloodPriorityScore({
   isNight = false,
   description = '',
   hazardType = 'Flood',
-  aiSeverity = 'Sedang'
+  aiSeverity = 'Ringan',
+  isMismatch = false,
+  aiFlag = 'Valid',
+  aiConfidence = 0.95,
+  geminiFloodSeverity = null,
+  geminiPriority = null
 }) {
+  // 1. ATURAN WAJIB LAPORAN MISMATCH / TIDAK VALID -> OTOMATIS LOW
+  const isInvalidOrMismatch =
+    Boolean(isMismatch) ||
+    aiFlag === 'Mismatch' ||
+    aiFlag === 'Spam' ||
+    aiFlag === 'Invalid' ||
+    (typeof aiConfidence === 'number' && aiConfidence < 0.55);
+
+  if (isInvalidOrMismatch) {
+    return {
+      score: 10,
+      level: 'Low',
+      priority: 'Low',
+      flood_severity: 'Low',
+      is_mismatch: true,
+      recommendation: 'PRIORITAS RENDAH (Mismatch/Tidak Valid): Bukti foto atau deskripsi tidak sesuai kondisi bahaya banjir/drainase. Tinjau manual oleh Ketua RT tanpa pengerahan darurat.',
+      breakdown: {
+        indicator_1_physical_hazard_40: 4,
+        indicator_2_exposure_isolation_15: 2,
+        indicator_3_vulnerability_30: 0,
+        indicator_4_evacuation_capacity_15: 4,
+        depth_points: 4,
+        vulnerable_points: 0
+      },
+      nexa_key_answers: {
+        how_dangerous: 'Bahaya Fisik: Low (Ketidaksesuaian antara foto dan deskripsi / objek tidak relevan).',
+        who_most_at_risk: 'Tidak ditemukan ancaman bahaya valid pada foto laporan.',
+        who_needs_help_first: 'Prioritas Rendah (Low - Skor 10/100): tahan pengerahan relawan hingga diverifikasi Ketua RT.'
+      },
+      data_integrity: {
+        timestamp: new Date().toISOString(),
+        water_depth_status: 'Tidak Valid (Mismatch Visual)',
+        affected_households_status: 'Belum Diketahui (Unknown)',
+        sources: ['Laporan Warga', 'Filter Anti-Mismatch AI Vision']
+      }
+    };
+  }
+
   const combinedText = `${description || ''} ${vulnerableDetails || ''}`.toLowerCase();
 
+  // Extract explicit cm depth from text if not passed directly
+  let inferredDepth = waterDepthCm;
+  if (inferredDepth === null || inferredDepth === undefined || inferredDepth === '') {
+    const cmMatch = combinedText.match(/\b(\d{1,3})\s*cm\b/);
+    if (cmMatch) inferredDepth = Number(cmMatch[1]);
+  }
+
   // Rule 4: Missing data must remain null ("Belum Diketahui"), never forced to 0
-  const isDepthKnown = waterDepthCm !== null && waterDepthCm !== undefined && waterDepthCm !== '';
-  const numericDepth = isDepthKnown ? Number(waterDepthCm) : null;
+  const isDepthKnown = inferredDepth !== null && inferredDepth !== undefined && inferredDepth !== '';
+  const numericDepth = isDepthKnown ? Number(inferredDepth) : null;
+
+  const hasNegatedHouseEntry =
+    /\b(belum|tidak|ga|gak|enggak|bukan)\s+(sampai\s+)?(masuk|merendam|ke\s+dalam)\s*(ke\s*)?rumah/.test(combinedText);
+
+  // Deteksi kondisi spesifik kalibrasi Low vs Medium vs High
+  const waterEntersHouse =
+    Boolean(entersHouse) ||
+    (!hasNegatedHouseEntry &&
+      /masuk\s*(ke\s*)?rumah|dalam\s*rumah|merendam\s*rumah|kerendem|lantai\s*rumah/.test(combinedText));
+
+  const isAboveCalfOrKnee =
+    (isDepthKnown && numericDepth > 30) ||
+    /sebetis|di\s*atas\s*betis|selutut|lutut|sepaha|paha|sepinggang|pinggang|sedada|dada|seleher|leher|1\s*meter|setengah\s*meter/.test(combinedText);
+
+  // KONDISI MEDIUM:
+  // 1. Saluran tersumbat parah yang mulai menghambat aliran air saat mendung/gerimis
+  const isSevereDrainBlockage =
+    /tersumbat\s*parah|mampet\s*parah|mampet\s*total|sumbatan\s*parah|menghambat\s*aliran|tidak\s*mengalir|aliran\s*(tidak|ga|gak)\s*mengalir|air\s*(tidak|ga|gak)\s*jalan|air\s*terhambat|lumpur\s*tebal|got\s*meluap|saluran\s*meluap/.test(combinedText) ||
+    (/penuh\s*sampah|tersumbat|mampet/.test(combinedText) && /aliran\s*terhambat|meluap|mendung|gerimis|hujan/.test(combinedText));
+
+  // 2. Genangan ringan semata kaki (< 15 cm, maksimal < 30 cm di jalan) yang belum masuk rumah
+  const isShallowAnkleFlood =
+    !waterEntersHouse &&
+    !isAboveCalfOrKnee &&
+    (
+      (isDepthKnown && numericDepth > 0 && numericDepth <= 30) ||
+      /semata\s*kaki|becek|genangan\s*(ringan|sedang|jalan)|air\s*menggenang/.test(combinedText) ||
+      (hazardType === 'Flood' && (geminiFloodSeverity === 'Medium' || aiSeverity === 'Sedang' || isDepthKnown))
+    );
 
   // --- INDICATOR 1: PHYSICAL FLOOD HAZARD (Max 40 points) ---
-  let physicalPoints = 0;
+  let physicalPoints = 8;
   const hasFastRiseOrCurrent =
     Boolean(hasFastCurrentOrRise) ||
     combinedText.includes('arus') ||
@@ -670,31 +873,19 @@ export function calculateFloodPriorityScore({
     combinedText.includes('listrik') ||
     combinedText.includes('puing');
 
-  if (isDepthKnown) {
-    // Depth contribution up to 30 pts + velocity/rate-of-rise up to 10 pts (AIDR Guideline 7.3)
-    physicalPoints = Math.min(30, Math.round(numericDepth * 0.35));
-    if (hasFastRiseOrCurrent) physicalPoints += 10;
-  } else {
-    // Inferred from visual/text report when physical sensor reading is unknown
-    if (aiSeverity === 'Berat' || combinedText.includes('pinggang') || combinedText.includes('dada') || combinedText.includes('1 meter')) {
-      physicalPoints = 32;
-    } else if (aiSeverity === 'Sedang' || combinedText.includes('lutut') || combinedText.includes('masuk rumah') || combinedText.includes('kerendem')) {
-      physicalPoints = 20;
-    } else {
-      physicalPoints = 10;
-    }
+  if (waterEntersHouse || isAboveCalfOrKnee || geminiFloodSeverity === 'High' || (hazardType === 'Flood' && aiSeverity === 'Berat')) {
+    physicalPoints = isDepthKnown && numericDepth >= 60 ? 35 : 28;
     if (hasFastRiseOrCurrent) physicalPoints = Math.min(40, physicalPoints + 8);
+  } else if (isShallowAnkleFlood || isSevereDrainBlockage || geminiFloodSeverity === 'Medium' || aiSeverity === 'Sedang') {
+    physicalPoints = 18;
+    if (hasFastRiseOrCurrent) physicalPoints = 24;
+  } else {
+    physicalPoints = 8;
   }
   physicalPoints = Math.min(40, physicalPoints);
 
-  // Physical Flood Severity (purely physical danger, distinct from emergency priority!)
-  let floodSeverity = 'Low';
-  if (physicalPoints >= 32 || (isDepthKnown && numericDepth >= 75)) floodSeverity = 'Critical';
-  else if (physicalPoints >= 22 || (isDepthKnown && numericDepth >= 40)) floodSeverity = 'High';
-  else if (physicalPoints >= 14 || (isDepthKnown && numericDepth >= 15)) floodSeverity = 'Medium';
-
   // --- INDICATOR 2: POPULATION EXPOSURE & ISOLATION (Max 15 points) ---
-  let exposurePoints = 5; // Baseline neighborhood exposure
+  let exposurePoints = 5;
   const isIsolated =
     Boolean(accessIsolated) ||
     combinedText.includes('terputus') ||
@@ -737,11 +928,12 @@ export function calculateFloodPriorityScore({
     combinedText.includes('tinggal sendiri') ||
     combinedText.includes('sendirian') ||
     combinedText.includes('sebatang kara');
-  const hasInfants =
+  const hasInfantsOrChildren =
     combinedText.includes('balita') ||
     combinedText.includes('bayi') ||
+    combinedText.includes('anak-anak') ||
     combinedText.includes('anak kecil') ||
-    combinedText.includes('anak');
+    /\banak\b/.test(combinedText);
   const hasElderly =
     combinedText.includes('lansia') ||
     combinedText.includes('kakek') ||
@@ -755,34 +947,34 @@ export function calculateFloodPriorityScore({
     combinedText.includes('oksigen');
 
   if (hasWheelchairOrDisability) {
-    vulnerabilityPoints += 14;
+    vulnerabilityPoints += 16;
     vulnGroups.push('Warga Kursi Roda / Disabilitas (Butuh Evakuasi Khusus)');
   }
   if (hasLivingAlone) {
-    vulnerabilityPoints += 10;
+    vulnerabilityPoints += 12;
     vulnGroups.push('Warga Rentan Tinggal Sendiri');
   }
-  if (hasInfants) {
-    vulnerabilityPoints += 10;
-    vulnGroups.push('Balita / Bayi (0-5 Tahun)');
+  if (hasInfantsOrChildren) {
+    vulnerabilityPoints += 15;
+    vulnGroups.push('Anak-Anak / Balita / Bayi');
   }
   if (hasElderly) {
-    vulnerabilityPoints += 10;
+    vulnerabilityPoints += 15;
     vulnGroups.push('Lansia (60+ Tahun)');
   }
   if (hasPregnantOrSick) {
-    vulnerabilityPoints += 10;
-    vulnGroups.push('Ibu Hamil / Sakit Kronis');
+    vulnerabilityPoints += 15;
+    vulnGroups.push('Ibu Hamil / Warga Sakit');
   }
 
   if (Boolean(hasVulnerablePeople) && vulnerabilityPoints === 0) {
     vulnerabilityPoints = 22;
-    vulnGroups.push('Kelompok Rentan Terdaftar (Lansia / Balita)');
+    vulnGroups.push('Kelompok Rentan Terdaftar (Lansia / Anak / Sakit)');
   }
   vulnerabilityPoints = Math.min(30, vulnerabilityPoints);
 
   // --- INDICATOR 4: EVACUATION & RESPONSE CAPACITY (Max 15 points) ---
-  let capacityPoints = 4; // Baseline response coordination need
+  let capacityPoints = 5;
   const isRouteBlocked =
     Boolean(evacuationRouteBlocked) ||
     isIsolated ||
@@ -792,38 +984,74 @@ export function calculateFloodPriorityScore({
   if (isNight) capacityPoints += 4;
   capacityPoints = Math.min(15, capacityPoints);
 
-  // Total Emergency Priority Score (0 - 100)
-  const finalScore = Math.min(100, Math.max(12, Math.round(physicalPoints + exposurePoints + vulnerabilityPoints + capacityPoints)));
+  // Kalibrasi Tegas Low vs Medium vs High sesuai aturan NEXA
+  const hasVulnerableInvolved = vulnerabilityPoints > 0 || Boolean(hasVulnerablePeople);
 
-  let priorityLevel = "Low";
-  let recommendation = "Pantau perkembangan oleh RT/RW setempat dan siapkan pengumuman warga.";
+  // 1. HIGH: Banjir masuk rumah, genangan di atas betis/lutut (> 30 cm), atau kelompok rentan
+  const isHighCondition =
+    waterEntersHouse ||
+    isAboveCalfOrKnee ||
+    hasVulnerableInvolved ||
+    isIsolated ||
+    geminiFloodSeverity === 'High' ||
+    geminiPriority === 'High' ||
+    (hazardType === 'Flood' && (aiSeverity === 'Berat' || hasFastRiseOrCurrent));
 
-  if (finalScore >= 75 || (vulnerabilityPoints >= 18 && (physicalPoints >= 18 || isIsolated))) {
-    priorityLevel = "Critical";
-    recommendation = "PRIORITAS KRITIS: Evakuasi segera warga rentan (lansia/balita/disabilitas) oleh arahan RT/RW & bantuan Relawan menggunakan perahu/alat evakuasi!";
-  } else if (finalScore >= 55) {
-    priorityLevel = "High";
-    recommendation = "PRIORITAS TINGGI: Kerahkan relawan lingkungan & siapkan jalur evakuasi aman menuju posko terdekat.";
-  } else if (finalScore >= 35) {
-    priorityLevel = "Medium";
-    recommendation = "PRIORITAS SEDANG: Koordinasi pencegahan/penanganan oleh RT/RW bersama warga sekitar.";
+  // 2. MEDIUM: Saluran tersumbat parah yang mulai menghambat aliran air saat mendung/gerimis,
+  // atau genangan ringan semata kaki (< 15 cm) yang belum masuk rumah
+  const isMediumCondition =
+    !isHighCondition &&
+    (
+      isSevereDrainBlockage ||
+      isShallowAnkleFlood ||
+      geminiFloodSeverity === 'Medium' ||
+      geminiPriority === 'Medium' ||
+      aiSeverity === 'Sedang'
+    );
+
+  // 3. LOW: Laporan pencegahan dini ringan (sampah kecil, saluran mulai kotor tapi air masih mengalir lancar)
+  const isLowCondition = !isHighCondition && !isMediumCondition;
+
+  let floodSeverity = 'Low';
+  let priorityLevel = 'Low';
+  let rawScore = Math.round(physicalPoints + exposurePoints + vulnerabilityPoints + capacityPoints);
+  let finalScore = rawScore;
+  let recommendation = '';
+
+  if (isHighCondition) {
+    floodSeverity = 'High';
+    priorityLevel = 'High';
+    finalScore = Math.min(100, Math.max(70, rawScore));
+    recommendation = 'PRIORITAS TINGGI: Banjir berdampak rumah/di atas betis atau melibatkan kelompok rentan (anak/lansia/sakit). Segera kerahkan Relawan & evakuasi ke titik aman!';
+  } else if (isMediumCondition) {
+    floodSeverity = 'Medium';
+    priorityLevel = 'Medium';
+    finalScore = Math.min(65, Math.max(38, rawScore));
+    recommendation = 'PRIORITAS SEDANG: Saluran tersumbat parah yang menghambat aliran atau genangan ringan semata kaki (< 15 cm). Koordinasikan pembersihan oleh RT/RW bersama warga.';
+  } else {
+    floodSeverity = 'Low';
+    priorityLevel = 'Low';
+    finalScore = Math.min(32, Math.max(12, rawScore));
+    recommendation = 'PRIORITAS RENDAH: Pencegahan dini ringan (sampah kecil/saluran masih mengalir lancar). Dijadwalkan pada kerja bakti rutin RT.';
   }
 
   // Answer the 3 Core NEXA Questions explicitly
   const nexaKeyAnswers = {
-    how_dangerous: `Bahaya Fisik: ${floodSeverity} (${isDepthKnown ? `Tinggi air ${numericDepth} cm` : 'Tinggi air spesifik: Belum Diketahui / Berdasarkan visual laporan'}${hasFastRiseOrCurrent ? ', disertai arus/kenaikan air cepat' : ''}).`,
+    how_dangerous: `Bahaya Fisik: ${floodSeverity} (${isDepthKnown ? `Tinggi air ${numericDepth} cm` : waterEntersHouse ? 'Air terpantau masuk rumah' : 'Berdasarkan bukti visual laporan'}${hasFastRiseOrCurrent ? ', disertai arus/kenaikan air cepat' : ''}).`,
     who_most_at_risk: vulnGroups.length > 0
       ? vulnGroups.join(', ')
       : (isIsolated ? 'Warga dengan akses jalan keluar-masuk terputus' : 'Warga permukiman sekitar titik laporan'),
-    who_needs_help_first: priorityLevel === 'Critical' || priorityLevel === 'High'
-      ? `Prioritas Utama (${priorityLevel} - Skor ${finalScore}/100): dahulukan evakuasi ${vulnGroups.length > 0 ? vulnGroups[0] : 'warga di titik akses terputus'} sebelum area lain.`
-      : `Penanganan Terjadwal (${priorityLevel} - Skor ${finalScore}/100): dikelola langsung oleh RT/RW bersama warga setempat.`
+    who_needs_help_first: priorityLevel === 'High'
+      ? `Prioritas Utama (${priorityLevel} - Skor ${finalScore}/100): dahulukan evakuasi ${vulnGroups.length > 0 ? vulnGroups[0] : 'warga rumah terdampak banjir'} segera.`
+      : `Penanganan Terukur (${priorityLevel} - Skor ${finalScore}/100): dikelola oleh RT/RW bersama warga setempat.`
   };
 
   return {
     score: finalScore,
     level: priorityLevel,
+    priority: priorityLevel,
     flood_severity: floodSeverity,
+    is_mismatch: false,
     recommendation,
     breakdown: {
       indicator_1_physical_hazard_40: physicalPoints,
@@ -964,14 +1192,22 @@ export async function generateProactiveFloodAdvisory({
   });
   const triggeredAreas = ruleAreas.filter(a => a.is_triggered);
   const monitorAreas = ruleAreas.filter(a => a.true_conditions_count === 1);
+  const cctvInsights = getLatestCctvInsights();
+  const floodedCctvs = cctvInsights.filter(c => c.is_flooded && Number(c.estimated_water_cm) >= 20);
 
-  const hasPotentialRisk = isWeatherWarning || siagaPosts.length > 0 || triggeredAreas.length > 0 || monitorAreas.length > 0;
+  const hasPotentialRisk =
+    isWeatherWarning ||
+    siagaPosts.length > 0 ||
+    triggeredAreas.length > 0 ||
+    monitorAreas.length > 0 ||
+    floodedCctvs.length > 0;
 
-  // Signature cache agar hemat kuota Gemini: hanya hitung ulang jika data pintu air/cuaca berubah atau lewat 10 menit
+  // Signature cache agar hemat kuota Gemini: hanya hitung ulang jika data pintu air/cuaca/genangan CCTV berubah atau lewat 10 menit
   const signature = JSON.stringify({
     posts: bpbdPosts.map(p => [p.id, p.water_level_cm, p.siaga_level]),
     warn: [isWeatherWarning, warning.headline || '', bmkgForecast?.intervals?.[0]?.rain_probability || ''],
-    rule: ruleAreas.map(a => [a.area_id, a.true_conditions_count])
+    rule: ruleAreas.map(a => [a.area_id, a.true_conditions_count]),
+    cctvFlood: floodedCctvs.map(c => [c.camera_id, c.risk_level, Math.round((Number(c.estimated_water_cm) || 0) / 5)])
   });
 
   if (
@@ -1041,12 +1277,10 @@ ${bpbdLines}
 
 3. EVALUASI ATURAN 2-OF-3 PER WILAYAH RT/RW:
 ${areaLines || '- Seluruh wilayah saat ini masih dalam kondisi normal.'}
-${(() => {
-  const cctvs = getLatestCctvAnalyses();
-  return cctvs.length > 0
-    ? '\n4. PANTAUAN VISUAL CCTV REAL-TIME (GEMINI VISION):\n' + cctvs.map(c => `- ${c.location}: ${c.risk_level} (${c.is_flooded ? `Genangan ~${c.estimated_water_cm} cm` : 'Permukaan normal'}, Lalin ${c.traffic_condition})`).join('\n')
-    : '';
-})()}
+${cctvInsights.length > 0
+  ? '\n4. PANTAUAN VISUAL CCTV PERMUKAAN TANAH (PATROLI AI VISION):\n' +
+    cctvInsights.map(c => `- ${c.camera_name} (${c.region}): ${c.risk_level} (${c.is_flooded ? `Genangan ~${c.estimated_water_cm} cm` : 'Permukaan kering normal'}, Lalin ${c.traffic_condition}) - ${c.summary}`).join('\n')
+  : ''}
 
 Keluarkan HANYA JSON valid tanpa markdown formatting dengan schema:
 {
@@ -1105,19 +1339,34 @@ Keluarkan HANYA JSON valid tanpa markdown formatting dengan schema:
   }
 
   // Fallback deterministik jika Gemini tidak terjangkau / limit
-  const priorityAreas = [...triggeredAreas, ...monitorAreas].slice(0, 3).map(a => ({
-    kelurahan: `${a.kelurahan} (${a.rt_code})`,
-    risk_reason: a.conditions?.condition_1_bpbd?.satisfied
-      ? `${a.conditions.condition_1_bpbd.post_name} berstatus ${a.conditions.condition_1_bpbd.status} (${a.conditions.condition_1_bpbd.water_level_cm} cm)`
-      : `Peringatan cuaca aktif di ${a.kecamatan}`,
-    action_focus: a.is_triggered ? "Siaga penuh & persiapan evakuasi kelompok rentan" : "Cek sumbatan got & bersihkan saluran sebelum hujan"
+  const cctvPriorityAreas = floodedCctvs.slice(0, 2).map(c => ({
+    kelurahan: `${c.camera_name} (${c.region})`,
+    risk_reason: `Patroli CCTV AI mendeteksi genangan ~${c.estimated_water_cm} cm (${c.traffic_condition})`,
+    action_focus: "Hindari jalur cekungan/underpass & siagakan pompa atau pengaturan arus warga"
   }));
+
+  const priorityAreas = [
+    ...cctvPriorityAreas,
+    ...[...triggeredAreas, ...monitorAreas].map(a => ({
+      kelurahan: `${a.kelurahan} (${a.rt_code})`,
+      risk_reason: a.conditions?.condition_1_bpbd?.satisfied
+        ? `${a.conditions.condition_1_bpbd.post_name} berstatus ${a.conditions.condition_1_bpbd.status} (${a.conditions.condition_1_bpbd.water_level_cm} cm)`
+        : `Peringatan cuaca aktif di ${a.kecamatan}`,
+      action_focus: a.is_triggered ? "Siaga penuh & persiapan evakuasi kelompok rentan" : "Cek sumbatan got & bersihkan saluran sebelum hujan"
+    }))
+  ].slice(0, 4);
+
+  const hasSevereCctvFlood = floodedCctvs.some(c => Number(c.estimated_water_cm) >= 40 || c.risk_level === 'SIAGA' || c.risk_level === 'KRITIS');
 
   const fallbackAdvisory = {
     has_potential_risk: true,
-    overall_alert_level: triggeredAreas.length > 0 ? "SIAGA" : "WASPADA",
-    headline: warning.headline || `Peringatan Siaga Dini: ${siagaPosts.map(p => `${p.name} (${p.status})`).join(', ') || 'Potensi Hujan'}`,
-    ai_summary: `Meski belum ada laporan warga, data sensor resmi mendeteksi ${siagaPosts.length} pos pintu air di level Siaga 3/2/1${isWeatherWarning ? ' dan peringatan hujan aktif' : ''}.`,
+    overall_alert_level: triggeredAreas.length > 0 || hasSevereCctvFlood ? "SIAGA" : "WASPADA",
+    headline: floodedCctvs.length > 0
+      ? `Peringatan Visual CCTV AI: Genangan ~${floodedCctvs[0].estimated_water_cm} cm di ${floodedCctvs[0].camera_name}`
+      : (warning.headline || `Peringatan Siaga Dini: ${siagaPosts.map(p => `${p.name} (${p.status})`).join(', ') || 'Potensi Hujan'}`),
+    ai_summary: floodedCctvs.length > 0
+      ? `Patroli kamera CCTV permukaan tanah mendeteksi genangan air di ${floodedCctvs.map(c => `${c.camera_name} (~${c.estimated_water_cm} cm)`).join(', ')}.${siagaPosts.length > 0 ? ` Selain itu ${siagaPosts.length} pos pintu air berstatus Siaga.` : ''}`
+      : `Meski belum ada laporan warga, data sensor resmi mendeteksi ${siagaPosts.length} pos pintu air di level Siaga 3/2/1${isWeatherWarning ? ' dan peringatan hujan aktif' : ''}.`,
     priority_areas: priorityAreas,
     citizen_advice: [
       "Bersihkan sampah daun atau plastik di mulut selokan depan rumah sebelum hujan turun.",
@@ -1143,10 +1392,8 @@ Keluarkan HANYA JSON valid tanpa markdown formatting dengan schema:
 }
 
 // =============================================================
-// CCTV SNAPSHOT AI VISION ANALYZER (RINGAN, GEMINI-3-FLASH)
+// CCTV SNAPSHOT AI VISION ANALYZER (MURNI GEMINI VISION ASLI)
 // =============================================================
-let latestCctvAnalyses = new Map();
-
 export async function analyzeCctvSnapshot(imageBase64, locationName = 'Lokasi CCTV Jakarta') {
   if (!imageBase64 || typeof imageBase64 !== 'string') {
     throw new Error('Gambar snapshot base64 tidak valid');
@@ -1169,22 +1416,26 @@ export async function analyzeCctvSnapshot(imageBase64, locationName = 'Lokasi CC
   }
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (apiKey && apiKey.trim().length > 10 && !apiKey.includes('your_gemini')) {
-    const candidateModels = [
-      'gemini-3-flash-preview',
-      'gemini-3.1-flash-lite-preview',
-      'gemini-flash-latest'
-    ];
+  if (!apiKey || apiKey.trim().length <= 10 || apiKey.includes('your_gemini')) {
+    const keyErr = new Error('GEMINI_API_KEY belum dikonfigurasi pada server.');
+    keyErr.statusCode = 503;
+    throw keyErr;
+  }
 
-    const prompt = `Anda adalah sistem AI Vision Pengawas Banjir & Lalu Lintas NEXA SiagaRT untuk DKI Jakarta.
+  const candidateModels = [
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview'
+  ];
+
+  const prompt = `Anda adalah sistem AI Vision Pengawas Banjir & Lalu Lintas NEXA SiagaRT untuk DKI Jakarta.
 Analisis frame snapshot CCTV dari lokasi: "${locationName}".
 
 Tugas Anda:
-1. Periksa apakah terdapat genangan air atau banjir (is_flooded: true/false).
+1. Periksa apakah terdapat genangan air atau banjir di permukaan jalan/terowongan (is_flooded: true/false).
 2. Perkirakan kedalaman air jika ada genangan dalam cm (estimated_water_cm: number atau 0 jika kering/normal).
-3. Evaluasi kondisi lalu lintas di sekitar jalan/saluran (traffic_condition: contoh "Lancar", "Padat", "Tersendat Genangan", atau "Terputus Banjir").
+3. Evaluasi kondisi arus kendaraan yang terlihat pada kamera (traffic_condition: contoh "Lancar", "Ramai Lancar", "Padat", "Tersendat Genangan", atau "Terputus Banjir").
 4. Tetapkan level risiko berdasarkan ketinggian air dan dampak jalan (risk_level: "NORMAL", "WASPADA", "SIAGA", atau "KRITIS").
-5. Buat ringkasan kondisi visual dalam 1-2 kalimat lugas (summary).
+5. Buat ringkasan pengamatan visual spesifik sesuai gambar kamera tersebut dalam 1-2 kalimat lugas (summary).
 
 KEMBALIKAN HANYA JSON VALID TANPA MARKDOWN FORMATTING DENGAN SCHEMA:
 {
@@ -1192,67 +1443,70 @@ KEMBALIKAN HANYA JSON VALID TANPA MARKDOWN FORMATTING DENGAN SCHEMA:
   "estimated_water_cm": 0,
   "traffic_condition": "Lancar",
   "risk_level": "NORMAL",
-  "summary": "Ringkasan visual singkat dan jelas"
+  "summary": "Ringkasan pengamatan visual spesifik dari frame kamera"
 }`;
 
-    const inlineDataPart = {
-      inline_data: {
-        mime_type: mimeType,
-        data: rawBase64
-      }
-    };
+  const inlineDataPart = {
+    inline_data: {
+      mime_type: mimeType,
+      data: rawBase64
+    }
+  };
 
-    for (const model of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [inlineDataPart, { text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json" }
-          }),
-          signal: AbortSignal.timeout(15000)
-        });
+  let lastHttpStatus = 0;
 
-        if (!response.ok) continue;
-        const result = await response.json();
-        const textContent = result.candidates?.[0]?.content?.parts?.[0]?.text;
-        const parsed = extractJsonFromGeminiResponse(textContent);
+  for (let idx = 0; idx < candidateModels.length; idx++) {
+    const model = candidateModels[idx];
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [inlineDataPart, { text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        }),
+        signal: AbortSignal.timeout(18000)
+      });
 
-        if (parsed && typeof parsed.is_flooded === 'boolean') {
-          const analysisResult = {
-            is_flooded: parsed.is_flooded,
-            estimated_water_cm: Number(parsed.estimated_water_cm) || 0,
-            traffic_condition: parsed.traffic_condition || (parsed.is_flooded ? 'Tersendat' : 'Lancar'),
-            risk_level: (parsed.risk_level || (parsed.is_flooded ? 'WASPADA' : 'NORMAL')).toUpperCase(),
-            summary: parsed.summary || (parsed.is_flooded ? `Terdeteksi genangan air sekitar ${parsed.estimated_water_cm || 20} cm.` : 'Kondisi permukaan jalan dan saluran air terpantau kering normal.'),
-            model_used: model,
-            analyzed_at: new Date().toISOString()
-          };
-          latestCctvAnalyses.set(locationName, analysisResult);
-          return analysisResult;
+      lastHttpStatus = response.status;
+      if (!response.ok) {
+        if (response.status === 429 && idx < candidateModels.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 1500));
         }
-      } catch (err) {
-        console.warn(`CCTV Vision Gemini (${model}) fallback:`, err.message);
+        continue;
       }
+
+      const result = await response.json();
+      const textContent = result.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parsed = extractJsonFromGeminiResponse(textContent);
+
+      if (parsed && typeof parsed.is_flooded === 'boolean' && parsed.summary) {
+        return {
+          is_flooded: parsed.is_flooded,
+          estimated_water_cm: Number(parsed.estimated_water_cm) || 0,
+          traffic_condition: parsed.traffic_condition || (parsed.is_flooded ? 'Tersendat' : 'Lancar'),
+          risk_level: (parsed.risk_level || (parsed.is_flooded ? 'WASPADA' : 'NORMAL')).toUpperCase(),
+          summary: String(parsed.summary).trim(),
+          model_used: model,
+          analyzed_at: new Date().toISOString()
+        };
+      }
+    } catch (err) {
+      console.warn(`CCTV Vision Gemini (${model}) gagal:`, err.message);
     }
   }
 
-  // Deterministic Fallback if Gemini fails or quota limited
-  const fallbackResult = {
-    is_flooded: false,
-    estimated_water_cm: 0,
-    traffic_condition: "Terpantau Terhubung",
-    risk_level: "NORMAL",
-    summary: `Snapshot CCTV ${locationName} berhasil dianalisis. Kondisi visual permukaan jalan dan saluran air saat ini dalam batas normal.`,
-    model_used: "NEXA Local Vision Engine (Fallback)",
-    analyzed_at: new Date().toISOString()
-  };
-  latestCctvAnalyses.set(locationName, fallbackResult);
-  return fallbackResult;
+  // Jangan pernah menyimpan teks fallback generik: lemparkan error agar kamera tetap antre untuk giliran berikutnya
+  const geminiErr = new Error(
+    lastHttpStatus === 429
+      ? 'Kuota per menit Gemini Vision sedang penuh (429). Silakan coba beberapa saat lagi atau tunggu giliran patroli.'
+      : 'Layanan analisis Gemini Vision sedang sibuk sementara.'
+  );
+  geminiErr.statusCode = lastHttpStatus === 429 ? 429 : 503;
+  throw geminiErr;
 }
 
 export function getLatestCctvAnalyses() {
-  return Array.from(latestCctvAnalyses.entries()).map(([loc, data]) => ({ location: loc, ...data }));
+  return getLatestCctvInsights();
 }

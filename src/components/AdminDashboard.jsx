@@ -855,8 +855,19 @@ export default function AdminDashboard({
 
                       <div className="text-xs text-slate-600 flex flex-wrap gap-3">
                         <span>Alamat: <strong>{r.exact_location?.address || '-'}</strong></span>
-                        <span>AI Severity: <strong>{r.flood_severity || r.ai_suggested_severity || 'Sedang'}</strong></span>
-                        <span>Emergency Priority: <strong>{r.emergency_priority || 'Medium'} ({r.priority_score ?? '-'} poin)</strong></span>
+                        {(() => {
+                          const isMis = Boolean(r.is_mismatch || r.ai_flag === 'Mismatch' || r.ai_flag === 'Spam');
+                          const fSev = isMis ? 'Invalid / Low' : (r.flood_severity || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                          const ePrio = isMis ? 'Low' : (r.emergency_priority || (r.ai_suggested_severity === 'Berat' ? 'High' : r.ai_suggested_severity === 'Ringan' ? 'Low' : 'Medium'));
+                          const sevClass = fSev === 'High' ? 'text-red-700' : fSev === 'Medium' ? 'text-amber-800' : isMis ? 'text-slate-600' : 'text-emerald-700';
+                          const prioClass = ePrio === 'High' ? 'text-red-700' : ePrio === 'Medium' ? 'text-amber-800' : 'text-slate-600';
+                          return (
+                            <>
+                              <span>AI Severity: <strong className={sevClass}>{fSev}</strong></span>
+                              <span>Emergency Priority: <strong className={prioClass}>{ePrio} ({isMis ? 10 : (r.priority_score ?? '-')} poin)</strong></span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 
