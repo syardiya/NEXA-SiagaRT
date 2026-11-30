@@ -83,6 +83,7 @@ export default function App() {
     localStorage.removeItem('nexa_auth_token');
     localStorage.removeItem('nexa_user');
     setLoggedInUser(null);
+    setIsTelegramModalOpen(false);
     setCurrentRole('PUBLIC');
     if (isAdminRoute) {
       setIsAdminRoute(false);
@@ -338,27 +339,41 @@ export default function App() {
   // HALAMAN KHUSUS PEMILIK WEB (/admin) - TERPISAH DARI WEB PUBLIK WARGA
   if (isAdminRoute || currentRole === 'ADMIN') {
     return (
-      <AdminDashboard
-        areas={areas}
-        reports={reports}
-        tasks={tasks}
-        evacuations={evacuations}
-        bpbdPosts={bpbdPosts}
-        bmkgForecast={bmkgForecast}
-        ruleStatus={ruleStatus}
-        users={users}
-        stats={stats}
-        loggedInUser={loggedInUser}
-        onLoginSuccess={handleLoginSuccess}
-        onLogout={handleLogout}
-        onRefresh={() => fetchData()}
-        onBackToPublic={() => {
-          setIsAdminRoute(false);
-          setCurrentRole('PUBLIC');
-          window.history.pushState({}, '', '/');
-          fetchData(null, 'PUBLIC');
-        }}
-      />
+      <>
+        <AdminDashboard
+          areas={areas}
+          reports={reports}
+          tasks={tasks}
+          evacuations={evacuations}
+          bpbdPosts={bpbdPosts}
+          bmkgForecast={bmkgForecast}
+          ruleStatus={ruleStatus}
+          users={users}
+          stats={stats}
+          loggedInUser={loggedInUser}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
+          onRefresh={() => fetchData()}
+          onOpenTelegram={loggedInUser ? () => setIsTelegramModalOpen(true) : undefined}
+          onBackToPublic={() => {
+            setIsTelegramModalOpen(false);
+            setIsAdminRoute(false);
+            setCurrentRole('PUBLIC');
+            window.history.pushState({}, '', '/');
+            fetchData(null, 'PUBLIC');
+          }}
+        />
+        {loggedInUser && loggedInUser.role === 'Admin' && (
+          <TelegramSimulatorModal
+            isOpen={isTelegramModalOpen}
+            onClose={() => setIsTelegramModalOpen(false)}
+            messages={telegramMessages}
+            onSimulateWebhook={handleSimulateTelegramWebhook}
+            token={activeTelegramToken}
+            botUsername={botUsername}
+          />
+        )}
+      </>
     );
   }
 
@@ -377,10 +392,13 @@ export default function App() {
       {/* Navigation Bar (Putih Bersih dengan Lonceng Riwayat & Menu Garis 3) */}
       <Navbar
         currentRole={currentRole}
-        onRoleChange={setCurrentRole}
+        onRoleChange={(nextRole) => {
+          if (nextRole === 'PUBLIC') setIsTelegramModalOpen(false);
+          setCurrentRole(nextRole);
+        }}
         bpbdAlert="Siaga 3"
         bmkgForecast={bmkgForecast}
-        onOpenTelegram={() => setIsTelegramModalOpen(true)}
+        onOpenTelegram={loggedInUser && currentRole !== 'PUBLIC' ? () => setIsTelegramModalOpen(true) : undefined}
         onOpenRegister={() => setIsRegisterModalOpen(true)}
         onOpenLogin={() => setIsLoginModalOpen(true)}
         onOpenHistory={() => setIsHistoryModalOpen(true)}
@@ -617,10 +635,12 @@ export default function App() {
               tasks={tasks}
               areas={areas}
               users={users}
+              loggedInUser={loggedInUser}
               onVerifyReport={handleVerifyReport}
               onCreateTask={handleCreateTask}
               onCompleteTask={handleCompleteTask}
               onOpenTelegram={(token) => {
+                if (!loggedInUser) return;
                 if (token) setActiveTelegramToken(token);
                 setIsTelegramModalOpen(true);
               }}
@@ -640,6 +660,7 @@ export default function App() {
               users={users}
               stats={stats}
               loggedInUser={loggedInUser}
+              onOpenTelegram={loggedInUser ? () => setIsTelegramModalOpen(true) : undefined}
               onVerifyReport={handleVerifyReport}
               onCompleteTask={handleCompleteTask}
               onHandleEvacuation={handleHandleEvacuation}
@@ -941,15 +962,17 @@ export default function App() {
         </div>
       )}
 
-      {/* Telegram Bot Simulator Modal */}
-      <TelegramSimulatorModal
-        isOpen={isTelegramModalOpen}
-        onClose={() => setIsTelegramModalOpen(false)}
-        messages={telegramMessages}
-        onSimulateWebhook={handleSimulateTelegramWebhook}
-        token={activeTelegramToken}
-        botUsername={botUsername}
-      />
+      {/* Telegram Bot Simulator Modal - Hanya dirender setelah login & di luar halaman publik */}
+      {loggedInUser && currentRole !== 'PUBLIC' && (
+        <TelegramSimulatorModal
+          isOpen={isTelegramModalOpen}
+          onClose={() => setIsTelegramModalOpen(false)}
+          messages={telegramMessages}
+          onSimulateWebhook={handleSimulateTelegramWebhook}
+          token={activeTelegramToken}
+          botUsername={botUsername}
+        />
+      )}
 
       {/* Registration Modal */}
       <RegisterModal

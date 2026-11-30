@@ -11,6 +11,7 @@ export default function RtLeaderDashboard({
   tasks = [], 
   areas = [], 
   users = [],
+  loggedInUser = null,
   onVerifyReport, 
   onCreateTask, 
   onCompleteTask, 
@@ -174,24 +175,26 @@ export default function RtLeaderDashboard({
             </div>
           </div>
 
-          {/* NEXA Bot Box */}
-          <div className="flex flex-wrap items-center gap-3 bg-white/85 p-3 rounded-2xl border border-blue-100 w-full sm:w-auto justify-between sm:justify-end">
-            <div className="text-left sm:text-right text-xs">
-              <div className="flex items-center gap-1.5 sm:justify-end text-blue-700 font-extrabold">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                <span>NEXA Bot Siaga</span>
+          {/* NEXA Bot Box - Hanya tampil setelah pengguna berhasil login */}
+          {loggedInUser && (
+            <div className="flex flex-wrap items-center gap-3 bg-white/85 p-3 rounded-2xl border border-blue-100 w-full sm:w-auto justify-between sm:justify-end">
+              <div className="text-left sm:text-right text-xs">
+                <div className="flex items-center gap-1.5 sm:justify-end text-blue-700 font-extrabold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  <span>NEXA Bot Siaga</span>
+                </div>
+                <span className="text-[11px] text-slate-600 font-medium">Notifikasi RT Aktif</span>
               </div>
-              <span className="text-[11px] text-slate-600 font-medium">Notifikasi RT Aktif</span>
-            </div>
 
-            <button
-              onClick={() => onOpenTelegram(currentLeader.telegram_subscribe_token)}
-              className="bubble-sm min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs shadow-sm cursor-pointer"
-            >
-              <Send className="w-4 h-4 shrink-0" />
-              <span>Buka NEXA Bot</span>
-            </button>
-          </div>
+              <button
+                onClick={() => onOpenTelegram(currentLeader.telegram_subscribe_token)}
+                className="bubble-sm min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs shadow-sm cursor-pointer"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                <span>Buka NEXA Bot</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Info Koordinasi RT/RW + Dukungan Relawan (Volunteers) */}

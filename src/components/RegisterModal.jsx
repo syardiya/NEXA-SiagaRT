@@ -319,7 +319,7 @@ export default function RegisterModal({ isOpen, onClose, areas = [], onRegistere
             {activeTab === 'RT' && (
               <form onSubmit={handleRegisterRT} className="space-y-3 text-xs md:text-sm">
                 <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-xs text-emerald-950 font-medium">
-                  Pendaftaran untuk <strong>Ketua RT yang wilayahnya belum terdaftar</strong>. Sistem otomatis membuat titik wilayah dan token NEXA Bot Anda.
+                  Pendaftaran untuk <strong>Ketua RT yang wilayahnya belum terdaftar</strong>. Sistem otomatis membuat titik wilayah dan akun pengurus RT Anda.
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

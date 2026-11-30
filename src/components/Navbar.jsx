@@ -113,14 +113,23 @@ export default function Navbar({
 
           {/* Indikator Peran Aktif (Jika bukan di halaman Publik) */}
           {currentRole !== 'PUBLIC' && (
-            <div className="hidden lg:flex items-center gap-2 bg-blue-50/90 px-3.5 py-2 rounded-2xl border border-blue-200 shrink-0">
+            <div className="hidden lg:flex items-center gap-2.5 bg-blue-50/90 px-3.5 py-2 rounded-2xl border border-blue-200 shrink-0">
               <span className="w-2 h-2 rounded-full bg-blue-600"></span>
               <span className="text-xs font-bold text-blue-900">
                 Mode Tampilan: {currentRole === 'RT_LEADER' ? 'Pusat Komando RT/RW' : 'Portal Relawan (Volunteers)'}
               </span>
+              {loggedInUser && onOpenTelegram && (
+                <button
+                  onClick={onOpenTelegram}
+                  className="bubble-sm ml-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <span>NEXA Bot</span>
+                </button>
+              )}
               <button
                 onClick={() => onRoleChange('PUBLIC')}
-                className="ml-2 text-xs font-bold text-blue-700 underline hover:text-blue-900"
+                className="ml-1 text-xs font-bold text-blue-700 underline hover:text-blue-900 cursor-pointer"
               >
                 Kembali ke Peta Utama
               </button>
@@ -305,7 +314,7 @@ export default function Navbar({
                 </button>
               </div>
 
-              {/* Bagian 2: Akses Pengurus (RT, Relawan NGO, Telegram) */}
+              {/* Bagian 2: Akses Pengurus (RT & Relawan NGO) */}
               <div className="p-5 border-t border-blue-100 space-y-3 bg-blue-50/40">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
                   Akses Pengurus RT & Relawan NGO
@@ -320,53 +329,54 @@ export default function Navbar({
                         <strong className="text-slate-900 text-sm block truncate">{loggedInUser.full_name}</strong>
                       </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         onClick={() => handleMenuAction(() => {
                           if (loggedInUser.role === 'RT_Leader') onRoleChange('RT_LEADER');
                           else if (loggedInUser.role === 'NGO' || loggedInUser.role === 'Resident') onRoleChange('NGO');
-                          else onRoleChange('SIMULATOR');
+                          else onRoleChange('ADMIN');
                         })}
-                        className="bubble-sm flex-1 min-h-[42px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs text-center"
+                        className="bubble-sm flex-1 min-h-[44px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs text-center cursor-pointer"
                       >
                         Buka Portal Saya
                       </button>
                       <button
                         onClick={() => handleMenuAction(onLogout)}
-                        className="bubble-sm min-h-[42px] py-2 px-3.5 rounded-xl bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-xs flex items-center gap-1"
+                        className="bubble-sm min-h-[44px] py-2 px-3.5 rounded-xl bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <LogOut className="w-3.5 h-3.5" />
                         <span>Keluar</span>
                       </button>
                     </div>
+                    {currentRole !== 'PUBLIC' && onOpenTelegram && (
+                      <button
+                        onClick={() => handleMenuAction(onOpenTelegram)}
+                        className="bubble-sm w-full min-h-[44px] flex items-center justify-center gap-2 p-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs shadow-xs cursor-pointer"
+                      >
+                        <Send className="w-4 h-4 shrink-0" />
+                        <span>Buka NEXA Bot & Simulator</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  <button
-                    onClick={() => handleMenuAction(onOpenLogin)}
-                    className="bubble-sm w-full min-h-[48px] flex items-center gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-slate-900 to-blue-950 hover:from-slate-800 hover:to-blue-900 text-white font-bold text-sm shadow-sm"
-                  >
-                    <Lock className="w-4 h-4 text-sky-400 shrink-0" />
-                    <span>Login Pengurus (RT/RW & Relawan)</span>
-                  </button>
+                  <div className="space-y-2.5">
+                    <button
+                      onClick={() => handleMenuAction(onOpenLogin)}
+                      className="bubble-sm w-full min-h-[48px] flex items-center gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-slate-900 to-blue-950 hover:from-slate-800 hover:to-blue-900 text-white font-bold text-sm shadow-sm cursor-pointer"
+                    >
+                      <Lock className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>Login Pengurus (RT/RW & Relawan)</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleMenuAction(onOpenRegister)}
+                      className="bubble-sm w-full min-h-[46px] flex items-center justify-center gap-2 p-3 rounded-2xl bg-white hover:bg-blue-50 text-slate-800 border border-blue-200 font-bold text-xs cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Daftar Pengurus RT / Relawan Baru</span>
+                    </button>
+                  </div>
                 )}
-
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <button
-                    onClick={() => handleMenuAction(onOpenRegister)}
-                    className="bubble-sm min-h-[44px] flex items-center justify-center gap-1.5 p-3 rounded-2xl bg-white hover:bg-blue-50 text-slate-800 border border-blue-200 font-bold text-xs"
-                  >
-                    <UserPlus className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Daftar RT / Relawan</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleMenuAction(onOpenTelegram)}
-                    className="bubble-sm min-h-[44px] flex items-center justify-center gap-1.5 p-3 rounded-2xl bg-white hover:bg-blue-50 text-slate-800 border border-blue-200 font-bold text-xs"
-                  >
-                    <Send className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>NEXA Bot</span>
-                  </button>
-                </div>
               </div>
             </div>
 

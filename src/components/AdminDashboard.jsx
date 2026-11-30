@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Shield, BarChart3, MapPin, AlertTriangle, CheckCircle2, Trash2,
   RefreshCw, Lock, LogOut, Users, CloudRain, Waves, Sparkles,
-  Download, ArrowLeft, Check, X, Flame, Droplets, Activity, Filter
+  Download, ArrowLeft, Check, X, Flame, Droplets, Activity, Filter, Send
 } from 'lucide-react';
 
 export default function AdminDashboard({
@@ -19,6 +19,7 @@ export default function AdminDashboard({
   onLoginSuccess,
   onLogout,
   onRefresh,
+  onOpenTelegram,
   onBackToPublic
 }) {
   const [adminId, setAdminId] = useState('112');
@@ -404,9 +405,19 @@ export default function AdminDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onOpenTelegram && (
+              <button
+                onClick={onOpenTelegram}
+                className="bubble-sm min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span>NEXA Bot & Simulator</span>
+              </button>
+            )}
+
             <button
               onClick={onRefresh}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold transition-all cursor-pointer"
+              className="bubble-sm min-h-[40px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 text-blue-400" />
               <span>Segarkan Data</span>

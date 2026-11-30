@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Users, HeartHandshake, Anchor, 
   ShieldCheck, CheckCircle2, Droplets, Plus,
-  Sparkles, CheckSquare, Cpu, Navigation, Download, Flame, Camera, Upload
+  Sparkles, CheckSquare, Cpu, Navigation, Download, Flame, Camera, Upload, Send
 } from 'lucide-react';
 import { compressImage } from '../utils/imageCompressor';
 
@@ -14,6 +14,7 @@ export default function NgoDashboard({
   users = [],
   stats = {},
   loggedInUser = null,
+  onOpenTelegram,
   onVerifyReport,
   onCompleteTask,
   onHandleEvacuation, 
@@ -156,13 +157,25 @@ export default function NgoDashboard({
             </div>
           </div>
 
-          <button
-            onClick={() => setShowNewModal(true)}
-            className="bubble-sm w-full sm:w-auto min-h-[46px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs md:text-sm shadow-sm cursor-pointer"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>Input Kondisi Banjir & Kebutuhan Bantuan</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            {loggedInUser && onOpenTelegram && (
+              <button
+                onClick={onOpenTelegram}
+                className="bubble-sm flex-1 sm:flex-none min-h-[46px] flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold text-xs md:text-sm shadow-sm cursor-pointer"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                <span>Buka NEXA Bot</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => setShowNewModal(true)}
+              className="bubble-sm flex-1 sm:flex-none min-h-[46px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs md:text-sm shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Input Kondisi Banjir & Kebutuhan Bantuan</span>
+            </button>
+          </div>
         </div>
       </div>
 
