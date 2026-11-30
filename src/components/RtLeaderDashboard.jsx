@@ -203,15 +203,6 @@ export default function RtLeaderDashboard({
           <div className="text-slate-700 font-medium">
             <strong className="text-emerald-800">Alur Tindakan Nyata:</strong> Penggerak utama di lapangan adalah <strong>RT/RW bersama warga setempat</strong>. Jika saat banjir membutuhkan tangan tambahan, <strong>Relawan (Volunteers / NGO)</strong> siap mendukung berdasarkan prioritas risiko AI.
           </div>
-          {onSwitchToNgo && (
-            <button
-              onClick={onSwitchToNgo}
-              className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 underline shrink-0 py-1 cursor-pointer"
-            >
-              <span>Buka Portal Relawan (Volunteers)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
       </div>
 
